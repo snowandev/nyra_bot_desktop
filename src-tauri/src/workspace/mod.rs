@@ -19,6 +19,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::i18n::t;
+use crate::presentation::{self, is_presentation};
 use crate::spreadsheet::{self, is_spreadsheet};
 use crate::storage::{now_millis, Database};
 use crate::util::{plain_key, plain_path, real_path, to_message};
@@ -128,7 +129,7 @@ pub enum SkipReason {
     Binary,
     TooLarge,
     Missing,
-    /// A spreadsheet that can't be opened: damaged or protected with a password
+    /// A spreadsheet or presentation that can't be opened: damaged or protected with a password
     Unreadable,
     /// A spreadsheet Nyra only reads (.xls, .ods)
     ReadOnly,
@@ -325,8 +326,7 @@ fn index_folder(root: &Path) -> IndexOutcome {
         let Some(path) = relative(root, entry.path()) else {
             continue;
         };
-        if is_secret(&path) || (is_binary_name(&path) && !is_image(&path) && !is_spreadsheet(&path))
-        {
+        if is_secret(&path) || (is_binary_name(&path) && !is_readable_binary(&path)) {
             skipped += 1;
             continue;
         }
@@ -430,6 +430,11 @@ pub(crate) fn read_text(path: &Path) -> Result<String, SkipReason> {
     decode_text(&bytes).map(|(text, _)| text)
 }
 
+/// Binary files Nyra still reads: images as they are, spreadsheets and presentations as text
+fn is_readable_binary(path: &str) -> bool {
+    is_image(path) || is_spreadsheet(path) || is_presentation(path)
+}
+
 /// Lines are counted from 1 and both ends are included; without them, the whole file
 fn read_file(
     root: &Path,
@@ -447,7 +452,7 @@ fn read_file(
         return skip(SkipReason::Secret);
     }
     // Left out of the index on purpose, so not a matter of the .gitignore
-    if is_binary_name(&key) && !is_image(&key) && !is_spreadsheet(&key) {
+    if is_binary_name(&key) && !is_readable_binary(&key) {
         return skip(SkipReason::Binary);
     }
     let path = root.join(&relative_path);
@@ -506,7 +511,18 @@ fn read_file(
         };
     }
     // Read as a table, one row per line, so the model reads a long one by rows like any long file
-    let text = if is_spreadsheet(&key) {
+    let text = if is_presentation(&key) {
+        if size > presentation::MAX_FILE_BYTES {
+            return skip(SkipReason::TooLarge);
+        }
+        let Ok(bytes) = fs::read(&path) else {
+            return skip(SkipReason::Missing);
+        };
+        match presentation::presentation_text(&bytes, presentation::MAX_FOLDER_TEXT) {
+            Ok(text) => text,
+            Err(_) => return skip(SkipReason::Unreadable),
+        }
+    } else if is_spreadsheet(&key) {
         if size > spreadsheet::MAX_FILE_BYTES {
             return skip(SkipReason::TooLarge);
         }
@@ -1142,6 +1158,37 @@ mod tests {
         }
         assert!(matches!(
             read_file(&root, &indexed, "roto.xlsx", None, None, None),
+            ReadOutcome::Skipped {
+                reason: SkipReason::Unreadable
+            }
+        ));
+    }
+
+    #[test]
+    fn reads_presentations_as_text_by_lines_and_leaves_old_ones_out() {
+        let root = folder("presentation");
+        fs::write(
+            root.join("informe.pptx"),
+            crate::presentation::tests::sample_pptx(),
+        )
+        .unwrap();
+        fs::write(root.join("roto.pptx"), b"not a presentation").unwrap();
+        fs::write(root.join("antiguo.ppt"), b"binary").unwrap();
+        let (paths, _) = ready(index_folder(&root));
+        assert!(paths.contains(&"informe.pptx".to_string()));
+        assert!(!paths.contains(&"antiguo.ppt".to_string()));
+        let indexed: HashSet<String> = paths.into_iter().collect();
+        match read_file(&root, &indexed, "informe.pptx", None, None, None) {
+            ReadOutcome::Read { content, .. } => {
+                assert!(content.starts_with("Style of the presentation"));
+                assert!(content.contains(
+                    "Slide 2 of 2: \"Ventas & costes\" (layout \"Title and Content\")\nCrecimos un 12 %"
+                ));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(
+            read_file(&root, &indexed, "roto.pptx", None, None, None),
             ReadOutcome::Skipped {
                 reason: SkipReason::Unreadable
             }

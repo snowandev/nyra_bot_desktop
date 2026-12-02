@@ -156,6 +156,28 @@ Las ventas subieron un 18 %. El margen medio fue $M \approx 0{,}36$.
 ![Panel de la tienda](panel-tienda.png)
 </nyra-document>
 
+<nyra-presentation title="Ventas del semestre" filename="ventas-semestre.pptx" colors="#1F2A44, #E87722, #FFFFFF" fonts="Montserrat, Open Sans">
+# Ventas del semestre
+Tienda de papelería · julio
+
+---
+
+## Lo más vendido
+- Cuadernos: **45 %** de las ventas
+- Agendas: 30 %
+  - Sobre todo las semanales
+
+Notes: Empezar por los cuadernos.
+
+---
+
+## Por línea
+| Línea | Ventas |
+|---|---|
+| Cuadernos | 45 |
+| Agendas | 30 |
+</nyra-presentation>
+
 ¿Quieres que prepare el informe completo con los gráficos de cada mes?`
   // Raw, so the formulas keep their backslashes; the code marks are escaped only to fit inside it
   .replaceAll("\\`", "`");

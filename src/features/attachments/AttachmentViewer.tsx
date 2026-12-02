@@ -33,7 +33,6 @@ export function AttachmentViewer({ attachment, onClose, actions }: Props) {
   // A code file can be read reformatted, a JSON one also on one line; copying copies what is shown
   const views = useCodeViews(text, attachment.kind === "text" ? fileType : null);
   const lineCount = views.shown.split("\n").length;
-  const audioNote = attachment.transcript ? t("transcription.viewer.done") : t("transcription.viewer.pending");
   const pages = attachment.pages ?? [];
 
   const details = [
@@ -122,7 +121,7 @@ export function AttachmentViewer({ attachment, onClose, actions }: Props) {
       ) : isAudio ? (
         <div className="viewer-audio">
           <AudioPlayer key={attachment.id} audio={attachment} />
-          <p>{audioNote}</p>
+          {!attachment.transcript && <p>{t("transcription.viewer.pending")}</p>}
         </div>
       ) : (
         <div className="viewer-code">

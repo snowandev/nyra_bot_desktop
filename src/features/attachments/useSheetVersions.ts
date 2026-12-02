@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { i18n } from "@/shared/i18n/i18n";
+import { base64ToBytes } from "@/shared/lib/base64";
 import { errorMessage } from "@/shared/lib/errors";
 import type { Attachment, Message, SheetVersion } from "@/shared/types";
 import { versionFileName, versionNumberOf } from "./sheetVersions";
+import { savePresentation } from "@/features/presentations/presentationStorage";
 import { saveSpreadsheet } from "./spreadsheetStorage";
 
-// The versions of attached spreadsheets in a conversation: which one is open in the review, and saving any of them
+// The versions of attached spreadsheets and presentations in a conversation: which one is open in the review, and saving any of them
 export function useSheetVersions(messages: Message[]) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -17,10 +19,12 @@ export function useSheetVersions(messages: Message[]) {
   const open = versions.find((v) => v.id === openId && !v.error);
 
   async function save(file: Attachment) {
-    if (!file.workbook) return;
+    if (!file.workbook && !file.presentation) return;
     setError(null);
+    const name = versionFileName(file.name, versionNumberOf(file));
     try {
-      await saveSpreadsheet(versionFileName(file.name, versionNumberOf(file)), file.workbook);
+      if (file.presentation) await savePresentation(name, base64ToBytes(file.presentation));
+      else if (file.workbook) await saveSpreadsheet(name, file.workbook);
     } catch (e) {
       setError(i18n.t("attachments.errors.saveFailed", { name: file.name, error: errorMessage(e) }));
     }

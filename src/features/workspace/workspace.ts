@@ -107,8 +107,12 @@ export function workspacePrompt(name: string, index: WorkspaceIndexText, truncat
       `${MAX_FILES_PER_READ} paths, one per line: read the related files together. A PDF is read as its text; an ` +
       "image (PNG, JPEG, WebP) is shown to you if you can see images. A spreadsheet (.xlsx, .xlsm, .xls, .ods) is " +
       "read as one table per sheet, one row per line, with its column letters and row numbers; a formula shows as " +
-      "written, followed by → and the value it gives.",
-    `- ${tagged("grep", "text")} finds a plain text, in any case, in every file but PDFs and spreadsheets, and ` +
+      "written, followed by → and the value it gives. A presentation (.pptx, .pptm, .ppsx, .potx) is read as its " +
+      "style first (slide size, theme colors and fonts, the template's title and text styles and background, the " +
+      "pictures it puts on every slide like a logo, and the colors the text uses), then slide by slide in the show's " +
+      "order: each slide's title, layout and own background, the text of its boxes, its tables row by row and its " +
+      "speaker notes; pictures and charts aren't included. Use the style to keep new content or advice in its look.",
+    `- ${tagged("grep", "text")} finds a plain text, in any case, in every file but PDFs, spreadsheets and presentations, and ` +
       "returns path:line: text. " +
       "Use it to find where something is defined and every place that uses it.",
     ...(canFind

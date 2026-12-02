@@ -524,7 +524,10 @@
     "pinHelp": "Fijar: no se oculta al hacer clic en otra app",
     "unpinHelp": "Fijada: se queda aunque hagas clic en otra app. Pulsa para que vuelva a ocultarse sola",
     "attach": "Adjuntar archivos",
-    "dropHere": "Suelta para adjuntar"
+    "dropHere": "Suelta para adjuntar",
+    "presentationSlides_one": "{{count, number}} diapositiva",
+    "presentationSlides_other": "{{count, number}} diapositivas",
+    "presentationSlides_many": "{{count, number}} diapositivas"
   },
   "markdown": {
     "copyImage": "Copiar imagen",
@@ -1880,10 +1883,13 @@
       "imageOpen": "No se pudo abrir la imagen.",
       "imagePrepare": "No se pudo preparar la imagen.",
       "pageUnreadable": "No se pudo leer «{{domain}}»: {{error}}",
-      "saveFailed": "No se pudo guardar {{name}}: {{error}}"
+      "saveFailed": "No se pudo guardar {{name}}: {{error}}",
+      "over50MB": "«{{name}}» supera el máximo de 50 MB.",
+      "presentationUnreadable": "No se pudo leer «{{name}}». Puede que esté dañada o protegida con contraseña.",
+      "oldPresentation": "«{{name}}» es una presentación de PowerPoint antigua (.ppt). Guárdala como .pptx para que Nyra pueda leerla."
     },
     "imagesUnsupported": "Este modelo no admite imágenes. Elige un modelo con visión o quita la imagen.",
-    "help": "Admitidos: imágenes, PDF, audio y archivos de texto o código.",
+    "help": "Admitidos: imágenes, PDF, audio, hojas de cálculo, presentaciones de PowerPoint (.pptx) y archivos de texto o código.",
     "pastedName": "captura",
     "types": {
       "spreadsheet": "Hoja de cálculo",
@@ -1976,7 +1982,11 @@
         "sheetProtected": "La hoja «{{sheet}}» está protegida en Excel y Nyra no quita protecciones.",
         "badCell": "«{{cell}}» no es una celda válida.",
         "damaged": "No se pudo modificar {{file}}: el archivo parece dañado.",
-        "noAttachment": "No hay ningún archivo adjunto llamado {{file}}."
+        "noAttachment": "No hay ningún archivo adjunto llamado {{file}}.",
+        "noSlide": "{{file}} no tiene la diapositiva {{slide}}.",
+        "textMissing": "No se encontró «{{text}}» en la diapositiva {{slide}} de {{file}}.",
+        "presentationNotKept": "Nyra no tiene el archivo de {{file}}, solo su texto. Pasa cuando se adjuntó con una versión anterior de Nyra o cuando pesa más de 25 MB. Adjúntalo de nuevo y vuelve a pedir el cambio.",
+        "noSlideChanges": "Nyra no entendió qué cambiar en {{file}}."
       },
       "group": {
         "attachedByYou": "La adjuntaste tú",
@@ -2031,6 +2041,21 @@
         "footer": "El archivo que adjuntaste no cambia: esto es la versión {{number}}, guardada en la conversación.",
         "cells_many": "{{count, number}} celdas",
         "sheets_many": "{{count, number}} hojas"
+      },
+      "slides": {
+        "added_one": "{{count, number}} diapositiva nueva",
+        "added_many": "{{count, number}} diapositivas nuevas",
+        "added_other": "{{count, number}} diapositivas nuevas",
+        "edited_one": "texto cambiado en la diapositiva {{slides}}",
+        "edited_many": "texto cambiado en las diapositivas {{slides}}",
+        "edited_other": "texto cambiado en las diapositivas {{slides}}",
+        "deleted_one": "se quitó la diapositiva {{slides}}",
+        "deleted_many": "se quitaron las diapositivas {{slides}}",
+        "deleted_other": "se quitaron las diapositivas {{slides}}",
+        "moved_one": "se movió la diapositiva {{slides}}",
+        "moved_many": "se movieron las diapositivas {{slides}}",
+        "moved_other": "se movieron las diapositivas {{slides}}",
+        "missing": "No se encontró «{{text}}» en la diapositiva {{slide}}, así que ese texto quedó igual."
       }
     },
     "pages_many": "{{count, number}} páginas",
@@ -2856,7 +2881,9 @@
       "savePdfFailed": "No se pudo guardar el PDF.",
       "saveDocumentFailed": "No se pudo guardar el documento.",
       "fallbackName": "documento",
-      "documentTooLarge": "El documento y sus imágenes pasan de 200 MB: es demasiado para guardarlos juntos."
+      "documentTooLarge": "El documento y sus imágenes pasan de 200 MB: es demasiado para guardarlos juntos.",
+      "invalidPresentation": "La presentación no es válida.",
+      "savePresentationFailed": "No se pudo guardar la presentación."
     },
     "web": {
       "searchFailed": "No se pudo buscar en internet ahora mismo.",
@@ -3055,6 +3082,11 @@
     },
     "access": {
       "settingsFailed": "No se pudieron abrir los ajustes del sistema."
+    },
+    "presentation": {
+      "cantOpen": "No se pudo abrir la presentación: el archivo está dañado o protegido con contraseña.",
+      "notReceived": "La presentación no llegó bien.",
+      "tooBig": "La presentación supera el máximo de 50 MB."
     }
   },
   "markdown.chart": "Gráfico",
@@ -3248,7 +3280,6 @@
     },
     "viewer": {
       "pending": "Nyra lo transcribe cuando lo necesita: pídele «transcríbelo», «resúmelo» o «¿qué se decidió?».",
-      "done": "Ya está transcrito. Si quieres otra transcripción para comparar, pídesela a Nyra.",
       "play": "Reproducir {{name}}",
       "cannotPlay": "Este formato no se puede reproducir aquí, pero Nyra puede transcribirlo igual.",
       "transcribe": "Transcribir",
@@ -3619,5 +3650,28 @@
       "failedHint": "Revisa tu conexión y vuelve a intentarlo.",
       "dot": "Hay una actualización"
     }
+  },
+  "presentations": {
+    "defaultTitle": "Presentación",
+    "fallbackName": "presentacion",
+    "label": "Presentación: {{title}}",
+    "writing": "Escribiendo…",
+    "slides_one": "{{count, number}} diapositiva",
+    "slides_other": "{{count, number}} diapositivas",
+    "copy": "Copiar",
+    "save": {
+      "idle": "Guardar PowerPoint",
+      "saving": "Creando…",
+      "saved": "Guardada",
+      "error": "No se pudo guardar"
+    },
+    "more": "Ver todas las diapositivas",
+    "less": "Ver menos",
+    "slide": "Diapositiva {{n}}",
+    "notes": "Con notas del orador",
+    "table": "Tabla de {{rows}} filas",
+    "missingImage": "Imagen: {{description}}",
+    "createFailed": "No se pudo crear la presentación.",
+    "slides_many": "{{count, number}} diapositivas"
   }
 }

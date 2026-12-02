@@ -3,13 +3,16 @@ import { i18n } from "@/shared/i18n/i18n";
 import { fileSlug } from "@/shared/lib/format";
 import { appendToLastUserMessage } from "@/features/chat/reply/messageNotes";
 import { TAG_ATTRIBUTES, tagAttributes, withoutPartialTag } from "@/features/chat/reply/appTags";
+import { PRESENTATION_TAG, PRESENTATIONS_PROMPT, type PresentationSpec, presentationOf } from "@/features/presentations/presentations";
 
 // Markdown documents the model writes on request. Any model can follow a plain text convention, unlike tool
 // calling, so the reply wraps the document in a tag the app recognizes and shows as a file.
 
-// Quoted attribute values may contain ">" (a title like "A > B"), so they are matched whole
-const OPEN_TAG = new RegExp(`<nyra-document(${TAG_ATTRIBUTES})\\s*>\\n?`);
-const CLOSE_TAG = "</nyra-document>";
+// Quoted attribute values may contain ">" (a title like "A > B"), so they are matched whole. Presentations come the
+// same way, in their own tag (presentations.ts).
+const DOCUMENT_TAG = "nyra-document";
+const OPEN_TAG = new RegExp(`<(${DOCUMENT_TAG}|${PRESENTATION_TAG})(${TAG_ATTRIBUTES})\\s*>\\n?`);
+const CLOSE_TAG = `</${DOCUMENT_TAG}>`;
 
 // In English, which models follow most reliably. It travels with every user message and the model decides when a
 // document is wanted, in any language and however it is asked ("hazme un informe", "give me that as a PDF"); looking
@@ -34,7 +37,7 @@ export const DOCUMENTS_PROMPT = [
 ].join("\n");
 
 export const withDocumentsInstruction = (messages: Message[]): Message[] =>
-  appendToLastUserMessage(messages, `<app-instructions>\n${DOCUMENTS_PROMPT}\n</app-instructions>`);
+  appendToLastUserMessage(messages, `<app-instructions>\n${DOCUMENTS_PROMPT}\n\n${PRESENTATIONS_PROMPT}\n</app-instructions>`);
 
 export type MarkdownDocument = {
   title: string;
@@ -44,7 +47,10 @@ export type MarkdownDocument = {
   isComplete: boolean;
 };
 
-type ReplySegment = { kind: "text"; text: string } | { kind: "document"; document: MarkdownDocument };
+type ReplySegment =
+  | { kind: "text"; text: string }
+  | { kind: "document"; document: MarkdownDocument }
+  | { kind: "presentation"; presentation: PresentationSpec };
 
 // The model chooses the name, so only a safe slug of it is kept
 function filenameOf(requested: string, title: string) {
@@ -59,10 +65,16 @@ export function splitReply(content: string, isWriting = false): ReplySegment[] {
   let rest = content;
   for (let open = rest.match(OPEN_TAG); open?.index !== undefined; open = rest.match(OPEN_TAG)) {
     if (open.index > 0) segments.push({ kind: "text", text: rest.slice(0, open.index) });
-    const attributes = open[1];
-    const bodyStart = open.index + open[0].length;
-    const close = rest.indexOf(CLOSE_TAG, bodyStart);
+    const [whole, tag, attributes] = open;
+    const closeTag = `</${tag}>`;
+    const bodyStart = open.index + whole.length;
+    const close = rest.indexOf(closeTag, bodyStart);
     const body = close === -1 ? rest.slice(bodyStart) : rest.slice(bodyStart, close);
+    if (tag === PRESENTATION_TAG) {
+      segments.push({ kind: "presentation", presentation: presentationOf(attributes, body, close !== -1) });
+      rest = close === -1 ? "" : rest.slice(close + closeTag.length);
+      continue;
+    }
     const named = tagAttributes(attributes);
     const title = named.title || i18n.t("documents.defaultTitle");
     segments.push({
@@ -76,7 +88,7 @@ export function splitReply(content: string, isWriting = false): ReplySegment[] {
     });
     rest = close === -1 ? "" : rest.slice(close + CLOSE_TAG.length);
   }
-  if (isWriting) rest = withoutPartialTag(rest, ["nyra-document"]);
+  if (isWriting) rest = withoutPartialTag(rest, [DOCUMENT_TAG, PRESENTATION_TAG]);
   if (rest.trim() || segments.length === 0) segments.push({ kind: "text", text: rest });
   return segments;
 }
@@ -84,7 +96,7 @@ export function splitReply(content: string, isWriting = false): ReplySegment[] {
 // The whole reply as one Markdown file: documents keep only their content, without the tags
 export function replyAsMarkdown(content: string) {
   return splitReply(content)
-    .map((s) => (s.kind === "text" ? s.text.trim() : s.document.content))
+    .map((s) => (s.kind === "text" ? s.text.trim() : s.kind === "document" ? s.document.content : s.presentation.source))
     .filter(Boolean)
     .join("\n\n");
 }

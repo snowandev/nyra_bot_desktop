@@ -1,3 +1,4 @@
+import { base64Of } from "@/shared/lib/base64";
 import { extensionOf } from "@/shared/lib/paths";
 import type { Attachment, Message, PdfVisual } from "@/shared/types";
 import { documentAttachmentsAt, documentAttachmentsOf } from "@/features/documents/documents";
@@ -5,6 +6,7 @@ import { i18n } from "@/shared/i18n/i18n";
 import { formatBytes, textBytes } from "@/shared/lib/format";
 import { MAX_ATTACHED_PDF_IMAGES, isPasswordError, isPdf, type ReadPdfOptions, readPdf } from "./pdf";
 import { latestOfEachLineage, lineageOf } from "./sheetVersions";
+import { readPresentation } from "./presentationStorage";
 import { readSpreadsheet } from "./spreadsheetStorage";
 import { domainOf } from "@/shared/lib/links";
 import { asAttribute, neutralizeAppTags } from "@/features/chat/reply/appTags";
@@ -25,17 +27,29 @@ const SPREADSHEET_TYPES: Record<string, string> = {
   xls: "application/vnd.ms-excel",
   ods: "application/vnd.oasis.opendocument.spreadsheet",
 };
+// Read by Rust into each slide's text and notes, in order
+const PRESENTATION_TYPES: Record<string, string> = {
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  pptm: "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+  ppsx: "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+  potx: "application/vnd.openxmlformats-officedocument.presentationml.template",
+};
 const PDF_TYPE = "application/pdf";
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_TEXT_BYTES = 1024 * 1024;
 const MAX_SPREADSHEET_BYTES = 10 * 1024 * 1024;
+// Presentations carry their pictures; only their text is read
+const MAX_PRESENTATION_BYTES = 50 * 1024 * 1024;
+const MAX_EDITABLE_PRESENTATION_BYTES = 25 * 1024 * 1024;
 
 export const ACCEPTED_FILES = [
   ...IMAGE_TYPES,
   PDF_TYPE,
   ".pdf",
-  ...[...TEXT_EXTENSIONS, ...Object.keys(SPREADSHEET_TYPES), ...AUDIO_EXTENSIONS].map((ext) => `.${ext}`),
+  ...[...TEXT_EXTENSIONS, ...Object.keys(SPREADSHEET_TYPES), ...Object.keys(PRESENTATION_TYPES), "ppt", ...AUDIO_EXTENSIONS].map(
+    (ext) => `.${ext}`,
+  ),
 ].join(",");
 
 export function readAsBase64(file: File) {
@@ -105,6 +119,23 @@ export async function readAttachment(file: File, pdfOptions: ReadPdfOptions = {}
     ]);
     return { ...base, mimeType: spreadsheetType, kind: "text", data: text, workbook };
   }
+
+  const presentationType = PRESENTATION_TYPES[extensionOf(file.name)];
+  if (presentationType) {
+    if (file.size > MAX_PRESENTATION_BYTES) throw new Error(i18n.t("attachments.errors.over50MB", named));
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Kept to make changed versions of it, like a spreadsheet. A heavier deck (many photos) is only read: every
+    // version is a whole copy saved in the conversation.
+    const presentation = file.size <= MAX_EDITABLE_PRESENTATION_BYTES ? base64Of(bytes) : undefined;
+    const text = await readPresentation(bytes).catch((e: unknown) => {
+      throw new Error(i18n.t("attachments.errors.presentationUnreadable", named), { cause: e });
+    });
+    if (new Blob([text]).size > MAX_TEXT_BYTES) throw new Error(i18n.t("attachments.errors.pdfTextTooLarge", named));
+    return { ...base, mimeType: presentationType, kind: "text", data: text, ...(presentation && { presentation }) };
+  }
+
+  // The old binary format isn't read: saving it again as .pptx is a click away in PowerPoint
+  if (extensionOf(file.name) === "ppt") throw new Error(i18n.t("attachments.errors.oldPresentation", named));
 
   if (file.type.startsWith("text/") || TEXT_EXTENSIONS.includes(extensionOf(file.name))) {
     if (file.size > MAX_TEXT_BYTES) throw new Error(i18n.t("attachments.errors.over1MB", named));
@@ -227,19 +258,19 @@ export function withReferencedFiles(messages: Message[]): Message[] {
   );
 }
 
-// Of an attached spreadsheet, only its latest version goes to the model, which makes the next changes on it; the
+// Of an attached spreadsheet or presentation, only its latest version goes to the model, which makes the next changes on it; the
 // earlier ones would only fill the context
 function withLatestSheetVersions(messages: Message[]): Message[] {
   if (!messages.some((m) => m.attachments?.some((a) => a.version))) return messages;
   const latest = latestOfEachLineage(messages);
-  const superseded = (a: Attachment) => !!a.workbook && latest.get(lineageOf(a)) !== a;
+  const superseded = (a: Attachment) => !!(a.workbook || a.presentation) && latest.get(lineageOf(a)) !== a;
   return messages.map((m) =>
     m.attachments?.some(superseded)
       ? {
           ...m,
           attachments: m.attachments.map((a) =>
             superseded(a)
-              ? { ...a, workbook: undefined, data: `[An earlier version of ${a.name}; a later message has the current one]` }
+              ? { ...a, workbook: undefined, presentation: undefined, data: `[An earlier version of ${a.name}; a later message has the current one]` }
               : a,
           ),
         }
@@ -264,6 +295,10 @@ const FILE_TYPES: Record<string, { label: string; color: string }> = {
   xlsx: { label: "Excel", color: "var(--success)" },
   xlsm: { label: "Excel", color: "var(--success)" },
   xls: { label: "Excel", color: "var(--success)" },
+  pptx: { label: "PowerPoint", color: "var(--orange)" },
+  pptm: { label: "PowerPoint", color: "var(--orange)" },
+  ppsx: { label: "PowerPoint", color: "var(--orange)" },
+  potx: { label: "PowerPoint", color: "var(--orange)" },
   ods: { label: "", color: "var(--success)" },
   txt: { label: "", color: "var(--text-soft)" },
 };
@@ -290,9 +325,10 @@ export function fileTypeOf(attachment: Attachment) {
 // Base64 encodes 3 bytes in 4 characters, and pads the last group with "="
 const base64Bytes = (base64: string) => (base64.length * 3) / 4 - (base64.match(/=*$/)?.[0].length ?? 0);
 
-// A spreadsheet weighs what its file does, not its text
+// A spreadsheet or presentation weighs what its file does, not its text
 function sizeOf(attachment: Attachment) {
   if (attachment.workbook) return base64Bytes(attachment.workbook);
+  if (attachment.presentation) return base64Bytes(attachment.presentation);
   return attachment.kind === "image" ? base64Bytes(attachment.data) : textBytes(attachment.data);
 }
 

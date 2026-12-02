@@ -30,4 +30,16 @@ describe("codeInputsOf", () => {
     const pdf: Attachment = { id: "p", kind: "pdf", name: "acta.pdf", mimeType: "application/pdf", data: "texto" };
     expect(codeInputsOf([message(pdf)])).toEqual([]);
   });
+
+  it("gives a presentation's own file, and only its text under a name no program takes for the file", () => {
+    const deck: Attachment = {
+      id: "d",
+      kind: "text",
+      name: "plan.pptx",
+      mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      data: "Slide 1 of 1",
+    };
+    expect(codeInputsOf([message({ ...deck, presentation: "UEsDBA==" })])).toEqual([{ name: "plan.pptx", data: "UEsDBA==" }]);
+    expect(codeInputsOf([message(deck)])).toEqual([{ name: "plan.pptx.txt", data: btoa("Slide 1 of 1") }]);
+  });
 });

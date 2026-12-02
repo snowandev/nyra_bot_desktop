@@ -26,19 +26,22 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 export const lineageOf = (attachment: Attachment) => attachment.version?.lineage ?? attachment.id;
 export const versionNumberOf = (attachment: Attachment) => attachment.version?.number ?? 1;
 
-// Every spreadsheet in the conversation, attached by the user or made by a reply, oldest first
-function workbooksOf(messages: Message[]) {
-  return messages.flatMap((m) => (m.attachments ?? []).filter((a) => a.workbook));
+// A file Nyra makes versions of: a spreadsheet or a presentation kept with its original
+export const isVersioned = (attachment: Attachment) => !!(attachment.workbook || attachment.presentation);
+
+// Every versioned file in the conversation, attached by the user or made by a reply, oldest first
+function versionedOf(messages: Message[]) {
+  return messages.flatMap((m) => (m.attachments ?? []).filter(isVersioned));
 }
 
-export const hasAttachedWorkbooks = (messages: Message[]) => workbooksOf(messages).length > 0;
+export const hasAttachedWorkbooks = (messages: Message[]) => messages.some((m) => m.attachments?.some((a) => a.workbook));
 
 // The version changes start from: the latest of the file with that name, also when a version is an .xlsx made from an
 // .xls and the model still uses the old name
-export function latestWorkbook(messages: Message[], file: string) {
-  const workbooks = workbooksOf(messages);
-  const named = workbooks.filter((a) => sameName(a.name, file)).at(-1);
-  return named && workbooks.filter((a) => lineageOf(a) === lineageOf(named)).at(-1);
+export function latestVersion(messages: Message[], file: string) {
+  const files = versionedOf(messages);
+  const named = files.filter((a) => sameName(a.name, file)).at(-1);
+  return named && files.filter((a) => lineageOf(a) === lineageOf(named)).at(-1);
 }
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -47,18 +50,18 @@ const asXlsxName = (name: string) => name.replace(/\.[^.]+$/, "") + ".xlsx";
 // Each lineage's latest version, which is the one the model works with
 export function latestOfEachLineage(messages: Message[]) {
   const latest = new Map<string, Attachment>();
-  for (const attachment of workbooksOf(messages)) latest.set(lineageOf(attachment), attachment);
+  for (const attachment of versionedOf(messages)) latest.set(lineageOf(attachment), attachment);
   return latest;
 }
 
 // "Seguir desde esta": a copy of an earlier version that becomes the latest, so the next changes start from it.
 // It goes with the latest reply, after every other version; nothing is removed.
 export function restoredVersion(messages: Message[], fileId: string) {
-  const source = workbooksOf(messages).find((a) => a.id === fileId);
+  const source = versionedOf(messages).find((a) => a.id === fileId);
   const index = messages.map((m) => m.role).lastIndexOf("assistant");
-  if (!source?.workbook || index === -1) return null;
+  if (!source || index === -1) return null;
   const lineage = lineageOf(source);
-  const number = Math.max(...workbooksOf(messages).filter((a) => lineageOf(a) === lineage).map(versionNumberOf)) + 1;
+  const number = Math.max(...versionedOf(messages).filter((a) => lineageOf(a) === lineage).map(versionNumberOf)) + 1;
   const id = crypto.randomUUID();
   const attachment: Attachment = { ...source, id, version: { lineage, number } };
   const version: SheetVersion = {
@@ -105,7 +108,7 @@ export async function makeSheetVersions(messages: Message[], parsed: ParsedChang
   for (const change of parsed) {
     const file = change.file ?? "";
     const cells = change.cells ?? [];
-    const base = latestWorkbook([...messages, { role: "assistant", content: "", attachments }], file);
+    const base = latestVersion([...messages, { role: "assistant", content: "", attachments }], file);
     const id = crypto.randomUUID();
     if (!base?.workbook) {
       const error = i18n.t("attachments.versions.errors.noAttachment", { file });

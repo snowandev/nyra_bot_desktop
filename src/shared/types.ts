@@ -21,8 +21,10 @@ export type Attachment = {
   // A spreadsheet (Excel, OpenDocument): the file itself in base64, kept so a changed copy can be made from it;
   // data is then its sheets as text tables
   workbook?: string;
-  // A version Nyra made of an attached spreadsheet: lineage is the id of the attachment it all started from, and
-  // number counts from 2 (the attachment itself is 1)
+  // A presentation (.pptx and its kin): the file itself in base64, kept likewise; data is then its slides as text
+  presentation?: string;
+  // A version Nyra made of an attached spreadsheet or presentation: lineage is the id of the attachment it all started
+  // from, and number counts from 2 (the attachment itself is 1)
   version?: { lineage: string; number: number };
   // A web page read from a pasted link: where it is, after redirects
   url?: string;
@@ -256,6 +258,17 @@ export type SheetVersion = {
   error?: string;
   // Made by the user from an earlier version ("Seguir desde esta"), by its number: a copy of it, with no changes
   restoredFrom?: number;
+  // A presentation's version: what changed in it, by the slide numbers of the version it was made from
+  slides?: SlideChanges;
+};
+
+export type SlideChanges = {
+  added: number;
+  edited: number[];
+  deleted: number[];
+  moved: number[];
+  // Text the model asked to replace that wasn't on its slide; the other changes were made
+  missing: { slide: number; text: string }[];
 };
 
 // A change to one file of the connected folder; nothing is written until the user applies it

@@ -3,6 +3,7 @@ import { CitationsContext } from "@/features/markdown/citationsContext";
 import type { Citations } from "@/features/markdown/citations";
 import { splitReply } from "@/features/documents/documents";
 import { DocumentCard } from "@/features/documents/DocumentCard";
+import { PresentationCard } from "@/features/presentations/PresentationCard";
 import { Markdown } from "@/features/markdown/Markdown";
 import { CommandGroup } from "@/features/terminal/CommandGroup";
 import type { CommandRun } from "@/shared/types";
@@ -65,8 +66,10 @@ export function ReplyContent(props: Props) {
           <Fragment key={index}>
             {segment.kind === "text" ? (
               segment.text.trim() && <Markdown>{segment.text}</Markdown>
-            ) : (
+            ) : segment.kind === "document" ? (
               <DocumentCard document={segment.document} isWriting={isWriting} isForImage={isForImage} />
+            ) : (
+              <PresentationCard presentation={segment.presentation} isWriting={isWriting} isForImage={isForImage} />
             )}
           </Fragment>
         ))}

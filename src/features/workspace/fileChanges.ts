@@ -8,8 +8,8 @@ import { folderPath } from "./workspace";
 // them as cards to review.
 
 // The tag and its attributes, in any order: path, and for a spreadsheet the sheet
-const TAG_NAMES = ["nyra-edit", "nyra-create", "nyra-cells"];
-const OPEN_TAG = new RegExp(`<nyra-(edit|create|cells)(${TAG_ATTRIBUTES})\\s*>\\n?`);
+const TAG_NAMES = ["nyra-edit", "nyra-create", "nyra-cells", "nyra-slides"];
+const OPEN_TAG = new RegExp(`<nyra-(edit|create|cells|slides)(${TAG_ATTRIBUTES})\\s*>\\n?`);
 // "B3: 120", "$D$10: =SUM(D2:D9)", "C4:" (emptied)
 const CELL_LINE = /^\s*\$?([A-Za-z]{1,3})\$?(\d{1,7})\s*:(.*)$/;
 const SEARCH = /^<{7} ?SEARCH\s*$/;
@@ -51,19 +51,28 @@ export const CHANGES_PROMPT = [
   CELL_RULES +
     " Propose cells the same way for an .xls or .ods file: Nyra can't write those formats, so it offers the user to " +
     "save the changes in a new .xlsx next to the original, which stays as it is.",
+  "A presentation (.pptx) can't be changed this way: say what to change in it, slide by slide.",
   "Never delete or rename files, and never change secrets (.env) or files outside the folder. Don't put these " +
     "blocks in a code fence.",
 ].join("\n");
 
 export type ParsedChange = {
-  kind: "edit" | "create" | "cells";
+  kind: "edit" | "create" | "cells" | "slides";
   path: string;
-  // An attached spreadsheet, by its name, instead of a file of the folder
+  // An attached spreadsheet or presentation, by its name, instead of a file of the folder
   file?: string;
   blocks: ChangeBlock[];
   content?: string;
   cells?: CellChangeSpec[];
+  // slides: the tag's attributes, which say what to do (slideEdits.ts)
+  attributes?: Record<string, string>;
 };
+
+// A change to a file of the connected folder, which the user reviews
+export type FolderChange = ParsedChange & { kind: "edit" | "create" | "cells" };
+
+export const isFolderChange = (change: ParsedChange): change is FolderChange =>
+  !change.file && change.kind !== "slides";
 
 function attributesOf(text: string) {
   const attributes = tagAttributes(text);
@@ -92,7 +101,7 @@ const withoutLastLineEnd = (text: string) => text.replace(/\n$/, "");
 
 // Line by line, forgiving with how a pair ends: local models sometimes close it with a second "=======", start the
 // next one without closing, or close the tag right after the new lines
-function blocksOf(body: string): ChangeBlock[] {
+export function blocksOf(body: string): ChangeBlock[] {
   const blocks: ChangeBlock[] = [];
   let pair: { search: string[]; replace: string[] | null } | null = null;
   const close = () => {
@@ -145,8 +154,14 @@ export function takeChanges(reply: string): { changes: ParsedChange[]; text: str
       break;
     }
     const body = rest.slice(bodyStart, end);
-    const { path = "", sheet = "", file = "" } = attributesOf(open[2]);
+    const attributes = attributesOf(open[2]);
+    const { path = "", sheet = "", file = "" } = attributes;
     rest = rest.slice(end + close.length);
+    // Changes to an attached presentation: only by its name, and read once Nyra makes the version
+    if (kind === "slides") {
+      if (file) changes.push({ kind, path: "", file, blocks: [], content: body, attributes });
+      continue;
+    }
     if (kind === "cells") {
       const cells = cellsOf(body, sheet);
       const target = path ? { path } : { path: "", file };

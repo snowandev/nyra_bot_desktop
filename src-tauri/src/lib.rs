@@ -12,6 +12,8 @@ mod mcp;
 mod meeting;
 mod memories;
 mod navigation;
+mod ooxml;
+mod presentation;
 mod projects;
 mod quick;
 mod screen_act;
@@ -153,6 +155,8 @@ pub fn run() {
             web::fetch_page,
             share::save_image,
             spreadsheet::read_spreadsheet,
+            presentation::read_presentation,
+            presentation::edit::edit_attached_presentation,
             spreadsheet::edit_attached_workbook,
             spreadsheet::attached_workbook_view,
             spreadsheet::save_spreadsheet,
@@ -187,6 +191,7 @@ pub fn run() {
             meeting::meeting_stop,
             meeting::meeting_discard,
             share::save_pdf,
+            share::save_presentation,
             share::save_table,
             secrets::secret_store,
             secrets::saved_api_keys,

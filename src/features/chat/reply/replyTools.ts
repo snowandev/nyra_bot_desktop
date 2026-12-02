@@ -3,6 +3,7 @@ import { loadPreferences } from "@/shared/storage/settings";
 import type { Attachment, Message, Model, ProviderConfig, WorkspaceFolder } from "@/shared/types";
 import type { Provider } from "@/providers/types";
 import { hasAttachedWorkbooks, SHEET_ATTACHMENTS_PROMPT } from "@/features/attachments/sheetVersions";
+import { hasAttachedPresentations, SLIDES_PROMPT } from "@/features/presentations/slideVersions";
 import { codeSetup } from "@/features/terminal/codeSetup";
 import { ESCALATE_PROMPT } from "@/features/models/modelRouting";
 import { browserPrompt, browserTools } from "@/features/browser/browserTools";
@@ -127,6 +128,7 @@ export async function prepareReplyTools(setup: Setup) {
     looking && screenPrompt(),
     setup.canEscalate && ESCALATE_PROMPT,
     hasAttachedWorkbooks(history) && SHEET_ATTACHMENTS_PROMPT,
+    hasAttachedPresentations(history) && SLIDES_PROMPT,
   ];
   return { code, openPage, browsing, looking, connected, snapshot, prompts };
 }

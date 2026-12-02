@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
-import { ArrowRightToLine, Download, Eye, FileSpreadsheet } from "lucide-react";
+import { ArrowRightToLine, Download, Eye, FileSpreadsheet, Presentation } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { slideChangesSummary } from "@/features/presentations/slideVersions";
 import { sheetsSummary } from "@/features/workspace/cellGrid";
 import type { Attachment, SheetVersion } from "@/shared/types";
 import { versionNumberOf } from "./sheetVersions";
@@ -24,22 +25,23 @@ function versionNote(version: SheetVersion | undefined, t: TFunction) {
       ? t("attachments.versions.group.copyOfOriginal")
       : t("attachments.versions.group.copyOfVersion", { number: version.restoredFrom });
   }
-  return sheetsSummary(version.cells).join(", ");
+  return (version.slides ? slideChangesSummary(version.slides) : sheetsSummary(version.cells)).join(", ");
 }
 
-// An attached spreadsheet with the versions Nyra made of it, newest first, joined by a line of diamonds. The latest is
+// An attached spreadsheet or presentation with the versions Nyra made of it, newest first, joined by a line of diamonds. The latest is
 // the one the next changes start from.
 export function SheetVersionsGroup({ files, versions, onOpen, onView, onSave, onRestore }: Props) {
   const { t } = useTranslation();
   const [original] = files;
   const latest = files[files.length - 1];
   const newestFirst = [...files].reverse();
+  const Icon = original.presentation ? Presentation : FileSpreadsheet;
 
   return (
     <li className="sheet-versions">
       <div className="sheet-versions-head">
         <span className="sheet-versions-icon">
-          <FileSpreadsheet size={15} strokeWidth={2} aria-hidden="true" />
+          <Icon size={15} strokeWidth={2} aria-hidden="true" />
         </span>
         <span>
           <strong className="mono">{original.name}</strong>

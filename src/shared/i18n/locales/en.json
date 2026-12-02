@@ -505,7 +505,9 @@
     "pinHelp": "Pin: it stays when you click another app",
     "unpinHelp": "Pinned: it stays even when you click another app. Press to let it hide on its own again",
     "attach": "Attach files",
-    "dropHere": "Drop to attach"
+    "dropHere": "Drop to attach",
+    "presentationSlides_one": "{{count, number}} slide",
+    "presentationSlides_other": "{{count, number}} slides"
   },
   "markdown": {
     "copyImage": "Copy image",
@@ -1812,10 +1814,13 @@
       "imageOpen": "Couldn't open the image.",
       "imagePrepare": "Couldn't prepare the image.",
       "pageUnreadable": "Couldn't read “{{domain}}”: {{error}}",
-      "saveFailed": "Couldn't save {{name}}: {{error}}"
+      "saveFailed": "Couldn't save {{name}}: {{error}}",
+      "over50MB": "“{{name}}” is over the 50 MB limit.",
+      "presentationUnreadable": "Couldn't read “{{name}}”. It may be damaged or password protected.",
+      "oldPresentation": "“{{name}}” is an old PowerPoint presentation (.ppt). Save it as .pptx so Nyra can read it."
     },
     "imagesUnsupported": "This model doesn't accept images. Choose a model with vision or remove the image.",
-    "help": "Supported: images, PDFs, audio and text or code files.",
+    "help": "Supported: images, PDFs, audio, spreadsheets, PowerPoint presentations (.pptx) and text or code files.",
     "pastedName": "capture",
     "types": {
       "spreadsheet": "Spreadsheet",
@@ -1907,7 +1912,11 @@
         "sheetProtected": "The sheet “{{sheet}}” is protected in Excel, and Nyra doesn't remove protections.",
         "badCell": "“{{cell}}” isn't a valid cell.",
         "damaged": "Couldn't modify {{file}}: the file seems damaged.",
-        "noAttachment": "There's no attached file called {{file}}."
+        "noAttachment": "There's no attached file called {{file}}.",
+        "noSlide": "{{file}} has no slide {{slide}}.",
+        "textMissing": "Couldn't find “{{text}}” on slide {{slide}} of {{file}}.",
+        "presentationNotKept": "Nyra doesn't have the file of {{file}}, only its text. This happens when it was attached with an earlier version of Nyra or when it's over 25 MB. Attach it again and ask for the change once more.",
+        "noSlideChanges": "Nyra couldn't tell what to change in {{file}}."
       },
       "group": {
         "attachedByYou": "You attached it",
@@ -1959,6 +1968,17 @@
         "reviewLabel": "{{file}}, version {{number}}",
         "gone": "This version is no longer in the conversation.",
         "footer": "The file you attached doesn't change: this is version {{number}}, saved in the conversation."
+      },
+      "slides": {
+        "added_one": "{{count, number}} new slide",
+        "added_other": "{{count, number}} new slides",
+        "edited_one": "text changed on slide {{slides}}",
+        "edited_other": "text changed on slides {{slides}}",
+        "deleted_one": "removed slide {{slides}}",
+        "deleted_other": "removed slides {{slides}}",
+        "moved_one": "moved slide {{slides}}",
+        "moved_other": "moved slides {{slides}}",
+        "missing": "Couldn't find “{{text}}” on slide {{slide}}, so that text stayed the same."
       }
     }
   },
@@ -2756,7 +2776,9 @@
       "savePdfFailed": "The PDF couldn't be saved.",
       "saveDocumentFailed": "The document couldn't be saved.",
       "fallbackName": "document",
-      "documentTooLarge": "The document and its images are over 200 MB: too much to save together."
+      "documentTooLarge": "The document and its images are over 200 MB: too much to save together.",
+      "invalidPresentation": "The presentation isn't valid.",
+      "savePresentationFailed": "Couldn't save the presentation."
     },
     "web": {
       "searchFailed": "Couldn't search the web right now.",
@@ -2955,6 +2977,11 @@
     },
     "access": {
       "settingsFailed": "Couldn't open the system settings."
+    },
+    "presentation": {
+      "cantOpen": "Couldn't open the presentation: the file is damaged or password protected.",
+      "notReceived": "The presentation didn't arrive whole.",
+      "tooBig": "The presentation is over the 50 MB limit."
     }
   },
   "markdown.chart": "Chart",
@@ -3144,7 +3171,6 @@
     },
     "viewer": {
       "pending": "Nyra transcribes it when it needs to: ask it to “transcribe it”, “summarize it” or “what was decided?”.",
-      "done": "It's already transcribed. If you want another transcript to compare, ask Nyra.",
       "play": "Play {{name}}",
       "cannotPlay": "This format can't be played here, but Nyra can still transcribe it.",
       "transcribe": "Transcribe",
@@ -3504,5 +3530,27 @@
       "failedHint": "Check your connection and try again.",
       "dot": "An update is available"
     }
+  },
+  "presentations": {
+    "defaultTitle": "Presentation",
+    "fallbackName": "presentation",
+    "label": "Presentation: {{title}}",
+    "writing": "Writing…",
+    "slides_one": "{{count, number}} slide",
+    "slides_other": "{{count, number}} slides",
+    "copy": "Copy",
+    "save": {
+      "idle": "Save PowerPoint",
+      "saving": "Creating…",
+      "saved": "Saved",
+      "error": "Couldn't save"
+    },
+    "more": "See all slides",
+    "less": "See less",
+    "slide": "Slide {{n}}",
+    "notes": "With speaker notes",
+    "table": "Table of {{rows}} rows",
+    "missingImage": "Image: {{description}}",
+    "createFailed": "Couldn't create the presentation."
   }
 }

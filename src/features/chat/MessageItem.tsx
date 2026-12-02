@@ -12,6 +12,7 @@ import type { ShareAction } from "@/features/share/share";
 import type { Attachment, CommitProposal, Message, ReplyStats } from "@/shared/types";
 import { CitedSources } from "@/features/web/CitedSources";
 import { CopyButton } from "@/shared/ui/CopyButton";
+import { copyMarkdown } from "@/features/markdown/markdownClipboard";
 import { ChangeProposals } from "@/features/workspace/ChangeProposals";
 import { CommitCard } from "@/features/projects/CommitCard";
 import { withoutCommitTag } from "@/features/projects/commits";
@@ -256,7 +257,7 @@ export const MessageItem = memo(function MessageItem(props: Props) {
               onSelect={(version) => onSelectVersion(index, version)}
             />
           )}
-          <CopyButton text={() => replyAsMarkdown(message.content)} label={t("chat.message.copy")} />
+          <CopyButton copy={() => copyMarkdown(replyAsMarkdown(message.content))} label={t("chat.message.copy")} />
           {onRegenerate && (
             <button
               type="button"

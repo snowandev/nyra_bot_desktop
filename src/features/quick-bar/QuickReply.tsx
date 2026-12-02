@@ -1,4 +1,4 @@
-import { ExternalLink, FileText } from "lucide-react";
+import { ExternalLink, FileText, Presentation } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { splitReply } from "@/features/documents/documents";
 import type { Message } from "@/shared/types";
@@ -45,27 +45,37 @@ export function QuickReply({ message, isWriting, status, onOpenInNyra }: Props) 
             </span>
           </span>
         )}
-        {segments.map((segment, i) =>
-          segment.kind === "text" ? (
-            segment.text.trim() && <Markdown key={i}>{segment.text}</Markdown>
-          ) : (
+        {segments.map((segment, i) => {
+          if (segment.kind === "text") return segment.text.trim() && <Markdown key={i}>{segment.text}</Markdown>;
+          // A document or a presentation: here only its name and size, opened in the main window
+          const file =
+            segment.kind === "document"
+              ? {
+                  Icon: FileText,
+                  title: segment.document.title,
+                  isComplete: segment.document.isComplete,
+                  size: t("quick.documentLines", { count: segment.document.content.split("\n").length }),
+                }
+              : {
+                  Icon: Presentation,
+                  title: segment.presentation.title,
+                  isComplete: segment.presentation.isComplete,
+                  size: t("quick.presentationSlides", { count: segment.presentation.slides.length }),
+                };
+          return (
             <div key={i} className="quick-document">
               <span className="quick-document-icon" aria-hidden="true">
-                <FileText size={18} strokeWidth={2} />
+                <file.Icon size={18} strokeWidth={2} />
               </span>
               <span className="quick-document-text">
-                <b>{segment.document.title}</b>
-                <small>
-                  {segment.document.isComplete
-                    ? t("quick.documentLines", { count: segment.document.content.split("\n").length })
-                    : t("quick.writing")}
-                </small>
+                <b>{file.title}</b>
+                <small>{file.isComplete ? file.size : t("quick.writing")}</small>
               </span>
-              {onOpenInNyra && segment.document.isComplete && (
+              {onOpenInNyra && file.isComplete && (
                 <button
                   type="button"
                   className="quick-button"
-                  aria-label={t("quick.openDocument", { title: segment.document.title })}
+                  aria-label={t("quick.openDocument", { title: file.title })}
                   onClick={onOpenInNyra}
                 >
                   <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
@@ -73,8 +83,8 @@ export function QuickReply({ message, isWriting, status, onOpenInNyra }: Props) 
                 </button>
               )}
             </div>
-          ),
-        )}
+          );
+        })}
       </div>
     </div>
   );

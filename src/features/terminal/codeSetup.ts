@@ -24,20 +24,27 @@ export function safeFileName(name: string, isText: boolean) {
   return isText && !/\.[a-z0-9]{1,8}$/i.test(safe) ? `${safe}.txt` : safe;
 }
 
-const isText = (attachment: Attachment) => attachment.kind === "text" && !attachment.workbook;
+const isText = (attachment: Attachment) =>
+  attachment.kind === "text" && !attachment.workbook && !attachment.presentation;
+// Its text only: as "deck.pptx" a program would take it for the file and fail to open it
+const isPresentationText = (attachment: Attachment) =>
+  !attachment.presentation && /presentationml|ms-powerpoint/.test(attachment.mimeType);
 
 // What the file weighs; null when there's no file to give (an old PDF kept without its original, an audio, kept apart)
 function sizeOf(attachment: Attachment) {
   if (attachment.kind === "audio") return null;
   if (attachment.workbook) return bytesOf(attachment.workbook);
+  if (attachment.presentation) return bytesOf(attachment.presentation);
   if (attachment.kind === "pdf") return attachment.pdf ? bytesOf(attachment.pdf) : null;
   if (attachment.kind === "image") return bytesOf(attachment.data);
   return textBytes(attachment.data);
 }
 
-// The file as the user attached it: the original of a PDF or spreadsheet, not the text Nyra read from it
+// The file as the user attached it: the original of a PDF, spreadsheet or presentation, not the text Nyra read from
+// it. A presentation attached without its file (older, or too heavy) goes as that text, under a name of its own.
 function fileOf(attachment: Attachment) {
   if (attachment.workbook) return attachment.workbook;
+  if (attachment.presentation) return attachment.presentation;
   if (attachment.kind === "pdf") return attachment.pdf ?? "";
   if (attachment.kind === "image") return attachment.data;
   return base64Of(new TextEncoder().encode(attachment.data));
@@ -50,7 +57,9 @@ function attachedFiles(history: Message[]) {
   const names = new Set<string>();
   let total = 0;
   for (const attachment of history.flatMap((m) => m.attachments ?? []).reverse()) {
-    const name = safeFileName(attachment.name, isText(attachment));
+    const name = isPresentationText(attachment)
+      ? safeFileName(`${attachment.name}.txt`, true)
+      : safeFileName(attachment.name, isText(attachment));
     const size = sizeOf(attachment);
     if (names.has(name) || size === null || total + size > INPUTS_BUDGET) continue;
     names.add(name);

@@ -13,7 +13,7 @@ vi.mock("./spreadsheetStorage", () => ({
   readSpreadsheet: vi.fn(),
 }));
 
-const { latestWorkbook, makeSheetVersions, restoredVersion, versionFileName } = await import("./sheetVersions");
+const { latestVersion, makeSheetVersions, restoredVersion, versionFileName } = await import("./sheetVersions");
 const { withReferencedFiles } = await import("./attachments");
 
 const original: Attachment = {
@@ -38,7 +38,7 @@ describe("sheet versions", () => {
   });
 
   it("start from the latest version of the file, whatever the case of its name", async () => {
-    expect(latestWorkbook(conversation, "gastos.XLSX")?.id).toBe("v2");
+    expect(latestVersion(conversation, "gastos.XLSX")?.id).toBe("v2");
     answer = { version: { workbook: "THIRD", text: "tercera", before: [{ sheet: "Gastos", cell: "C3", value: "100" }] } };
     const made = await makeSheetVersions(conversation, [{ kind: "cells", path: "", file: "gastos.xlsx", blocks: [], cells: edits }]);
     expect(calls).toEqual([["SECOND", edits]]);
@@ -71,7 +71,7 @@ describe("sheet versions", () => {
     expect(made.attachments[0]).toMatchObject({ name: "Cuotas.xlsx", mimeType: expect.stringContaining("spreadsheetml") });
     expect(made.versions[0].file).toBe("Cuotas.xlsx");
     const later = [...messages, { role: "assistant" as const, content: "", attachments: made.attachments }];
-    expect(latestWorkbook(later, "Cuotas.xls")?.id).toBe(made.attachments[0].id);
+    expect(latestVersion(later, "Cuotas.xls")?.id).toBe(made.attachments[0].id);
   });
 
   it("follow from an earlier version with a copy of it that becomes the latest", () => {
@@ -82,7 +82,7 @@ describe("sheet versions", () => {
     const later = conversation.map((m, i) =>
       i === restored?.index ? { ...m, attachments: [...(m.attachments ?? []), restored.attachment] } : m,
     );
-    expect(latestWorkbook(later, "Gastos.xlsx")?.id).toBe(restored?.attachment.id);
+    expect(latestVersion(later, "Gastos.xlsx")?.id).toBe(restored?.attachment.id);
     expect(restoredVersion([{ role: "user", content: "", attachments: [original] }], "a1")).toBeNull();
   });
 

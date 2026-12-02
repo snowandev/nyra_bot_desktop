@@ -2,6 +2,20 @@
 
 What changes in each version of Nyra Bot. The same notes in Spanish are in [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## 0.9.7 · 2026-12-02
+
+### New
+- Attach PowerPoint presentations (.pptx): Nyra reads their slides and also their colors, fonts and layout.
+- Ask Nyra for a presentation and it makes it in the chat, with a thumbnail of each slide, ready to save as .pptx.
+- Ask for changes to an attached presentation: add, change, delete or move slides in the same style as the original. Nyra makes a new version and your file stays as it was.
+
+### Improvements
+- When you copy a reply or a document, tables, lists, headings and bold text paste as such in Word, Google Docs or email.
+- The viewer of an audio that's already transcribed shows only the player.
+
+### Fixes
+- Nyra no longer tries to open with code an attached presentation it only had as text.
+
 ## 0.9.6 · 2026-11-22
 
 ### New

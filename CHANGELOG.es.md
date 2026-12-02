@@ -2,6 +2,20 @@
 
 Lo que cambia en cada versión de Nyra Bot. Las mismas notas en inglés están en [CHANGELOG.md](CHANGELOG.md).
 
+## 0.9.7 · 2026-12-02
+
+### Novedades
+- Adjunta presentaciones de PowerPoint (.pptx): Nyra lee sus diapositivas y también sus colores, fuentes y diseño.
+- Pídele a Nyra una presentación y la crea en el chat, con miniaturas de cada diapositiva, lista para guardar como .pptx.
+- Pídele cambios a una presentación adjunta: agrega, cambia, borra o mueve diapositivas con el mismo estilo del original. Se crea una versión nueva y tu archivo queda como estaba.
+
+### Mejoras
+- Al copiar una respuesta o un documento, las tablas, listas, títulos y negritas se pegan como tales en Word, Google Docs o el correo.
+- El visor de un audio ya transcrito muestra solo el reproductor.
+
+### Arreglos
+- Nyra ya no intenta abrir con código una presentación adjunta que solo tenía como texto.
+
 ## 0.9.6 · 2026-11-22
 
 ### Novedades

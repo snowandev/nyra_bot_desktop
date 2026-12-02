@@ -22,7 +22,7 @@ type Props = {
       text: string | (() => string);
     }
   | {
-      // Copies something other than text, e.g. an image
+      // Copies something other than plain text, e.g. an image or HTML
       copy: () => Promise<void>;
     }
 );

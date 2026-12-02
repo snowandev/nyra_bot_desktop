@@ -92,6 +92,52 @@ pub async fn save_pdf(app: AppHandle, request: Request<'_>) -> Result<bool, Stri
     .await
 }
 
+// A .pptx is a zip: it starts as every zip does
+const ZIP_SIGNATURE: &[u8] = b"PK\x03\x04";
+// Slides with the conversation's pictures in them; far above what Nyra makes
+const MAX_PRESENTATION_BYTES: usize = 200 * 1024 * 1024;
+
+/// A presentation Nyra made, as the raw request body and its suggested name in a header, like a PDF. false when the
+/// user closes the save dialog without choosing a place.
+#[tauri::command]
+pub async fn save_presentation(app: AppHandle, request: Request<'_>) -> Result<bool, String> {
+    let bytes = match request.body() {
+        InvokeBody::Raw(bytes)
+            if bytes.starts_with(ZIP_SIGNATURE) && bytes.len() <= MAX_PRESENTATION_BYTES =>
+        {
+            bytes
+        }
+        _ => return Err(t("native.share.invalidPresentation")),
+    };
+    let requested = request
+        .headers()
+        .get("x-filename")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    // A version of an attached .pptm, .ppsx or .potx keeps its kind: its parts say what it is
+    let name = offered_file_name(
+        requested,
+        crate::presentation::PRESENTATION_EXTENSIONS,
+        &format!("{}.pptx", t("native.share.fallbackName")),
+    );
+    let lower = name.to_lowercase();
+    let extension: &'static [&'static str] = match crate::presentation::PRESENTATION_EXTENSIONS
+        .iter()
+        .position(|ext| lower.ends_with(&format!(".{ext}")))
+    {
+        Some(i) => std::slice::from_ref(&crate::presentation::PRESENTATION_EXTENSIONS[i]),
+        None => &["pptx"],
+    };
+    save_with_dialog(
+        &app,
+        name,
+        Some(("PowerPoint".into(), extension)),
+        bytes,
+        "native.share.savePresentationFailed",
+    )
+    .await
+}
+
 /// false when the user closes the save dialog without choosing a place.
 #[tauri::command]
 pub async fn save_markdown(

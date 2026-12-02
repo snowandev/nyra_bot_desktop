@@ -116,16 +116,7 @@ fn escape(text: &str) -> String {
 }
 
 pub(super) fn attribute(element: &BytesStart, name: &str) -> Option<String> {
-    element
-        .attributes()
-        .with_checks(false)
-        .flatten()
-        .find(|a| a.key.as_ref() == name)
-        .and_then(|a| {
-            a.normalized_value(XmlVersion::Implicit1_0)
-                .ok()
-                .map(|v| v.into_owned())
-        })
+    crate::ooxml::attribute(element, name)
 }
 
 /// The cell's XML, keeping its style; None for an emptied cell without one, which is just left out
@@ -165,9 +156,7 @@ fn prefix_of(name: &str) -> String {
         .unwrap_or_default()
 }
 
-fn local(name: &str) -> &str {
-    name.split_once(':').map_or(name, |(_, local)| local)
-}
+use crate::ooxml::local;
 
 struct SheetWriter {
     out: Writer<Vec<u8>>,
@@ -469,18 +458,8 @@ fn read_part<R: Read + std::io::Seek>(
     zip: &mut ZipArchive<R>,
     name: &str,
 ) -> Result<Option<String>, EditError> {
-    let Ok(file) = zip.by_name(name) else {
-        return Ok(None);
-    };
-    // A small file can unpack to gigabytes; a real sheet never comes near this
-    let mut text = String::new();
-    file.take(MAX_PART_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(|_| EditError::Damaged)?;
-    if text.len() as u64 > MAX_PART_BYTES {
-        return Err(EditError::Damaged);
-    }
-    Ok(Some(text))
+    // A real sheet never comes near the limit
+    crate::ooxml::read_part(zip, name, MAX_PART_BYTES).map_err(|_| EditError::Damaged)
 }
 
 /// Each sheet's name and the part that holds it ("xl/worksheets/sheet1.xml")

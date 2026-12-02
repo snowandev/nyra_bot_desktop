@@ -13,7 +13,7 @@ import {
 import { i18n } from "@/shared/i18n/i18n";
 import { withSecretsHidden } from "@/features/sensitive-data/sensitiveData";
 import type { Message, ProposedChange } from "@/shared/types";
-import { applyBlocks, type ChangedRange, changeAsText, type ParsedChange, takeChanges } from "./fileChanges";
+import { applyBlocks, type ChangedRange, changeAsText, type FolderChange, takeChanges } from "./fileChanges";
 import { estimateTextTokens } from "@/features/chat/reply/summary";
 import { asAttribute, neutralizeAppTags } from "@/features/chat/reply/appTags";
 
@@ -62,7 +62,7 @@ const modifiedOfState = (state: FileState | WorkbookState) =>
 
 // The cards of a finished reply. modifiedOf: the files' times when the reply started, so a file edited while the
 // model worked shows as changed instead of being overwritten later.
-export async function proposeChanges(root: string, parsed: ParsedChange[], modifiedOf: Map<string, number>) {
+export async function proposeChanges(root: string, parsed: FolderChange[], modifiedOf: Map<string, number>) {
   return Promise.all(
     parsed.map(async (p): Promise<ProposedChange> => {
       const change: ProposedChange = { id: crypto.randomUUID(), root, ...p, status: "pending" };

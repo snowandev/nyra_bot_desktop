@@ -6,7 +6,7 @@ import type { FileState } from "@/features/chat/reply/summary";
 import type { Attachment, SheetVersion } from "@/shared/types";
 import { FileRow } from "./FileRow";
 import { FilesGroup } from "./FilesGroup";
-import { lineageOf } from "./sheetVersions";
+import { isVersioned, lineageOf } from "./sheetVersions";
 import { SheetVersionsGroup } from "./SheetVersionsGroup";
 
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
   // The message each file came with, by file id (fileOriginsOf), and how to go to it
   origins: Map<string, number>;
   onShowMessage: (index: number) => void;
-  // Versions Nyra made of attached spreadsheets, shown together with the attachment
+  // Versions Nyra made of attached spreadsheets and presentations, shown together with the attachment
   sheetVersions: SheetVersion[];
   onViewSheetVersion: (id: string) => void;
   onSaveSheetVersion: (id: string) => void;
@@ -38,12 +38,12 @@ export function AttachmentsPanel(props: Props) {
   const { attachments, states, pendingReferenceIds, onReference, openId, onOpen, origins, onShowMessage, onClose } = props;
   const { sheetVersions, onViewSheetVersion, onSaveSheetVersion, onRestoreSheetVersion } = props;
   const { t } = useTranslation();
-  // A spreadsheet with versions is one entry, under its first file
+  // A spreadsheet or presentation with versions is one entry, under its first file
   const lineages = new Map<string, Attachment[]>();
   for (const a of attachments) {
-    if (a.workbook) lineages.set(lineageOf(a), [...(lineages.get(lineageOf(a)) ?? []), a]);
+    if (isVersioned(a)) lineages.set(lineageOf(a), [...(lineages.get(lineageOf(a)) ?? []), a]);
   }
-  const versionsOf = (a: Attachment) => (a.workbook ? (lineages.get(lineageOf(a)) ?? []) : []);
+  const versionsOf = (a: Attachment) => (isVersioned(a) ? (lineages.get(lineageOf(a)) ?? []) : []);
   const [filter, setFilter] = useState<Filter>("all");
   const generated = attachments.filter(isGeneratedDocument);
   const uploaded = attachments.filter((a) => !isGeneratedDocument(a));

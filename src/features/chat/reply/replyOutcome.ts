@@ -3,8 +3,9 @@ import { i18n } from "@/shared/i18n/i18n";
 import { errorMessage } from "@/shared/lib/errors";
 import { makeSheetVersions } from "@/features/attachments/sheetVersions";
 import { takeMemories } from "@/features/memory/memories";
+import { makeSlideVersions } from "@/features/presentations/slideVersions";
 import { takeCommit } from "@/features/projects/commits";
-import { takeChanges } from "@/features/workspace/fileChanges";
+import { isFolderChange, takeChanges } from "@/features/workspace/fileChanges";
 import { proposeChanges } from "@/features/workspace/workspaceChanges";
 import { withoutRequestTags } from "./replyTags";
 
@@ -27,7 +28,7 @@ type Outcome = {
 };
 
 // What the finished reply asked for besides its text: memories to keep, changes to review, versions of attached
-// spreadsheets, a commit. Each one that fails says so and leaves the reply as it is. Resolves with the answer's text.
+// spreadsheets and presentations, a commit. Each one that fails says so and leaves the reply as it is. Resolves with the answer's text.
 export async function applyReplyOutcome(outcome: Outcome) {
   const { answer, history, folder, memory, conversationId, setReply, onError } = outcome;
   const remembered = takeMemories(withoutRequestTags(answer), memory?.texts ?? []);
@@ -38,16 +39,19 @@ export async function applyReplyOutcome(outcome: Outcome) {
   if (folder && commitMessage) {
     setReply((reply) => ({ ...reply, commitProposal: { message: commitMessage, status: "pending" } }));
   }
-  const proposed = parsed.filter((c) => !c.file);
-  const sheetChanges = parsed.filter((c) => c.file);
-  // An attached spreadsheet changes into a new version kept with the reply; the user's file stays as it was
-  if (sheetChanges.length > 0) {
+  const proposed = parsed.filter(isFolderChange);
+  const sheetChanges = parsed.filter((c) => c.file && c.kind === "cells");
+  const slideChanges = parsed.filter((c) => c.kind === "slides");
+  // An attached spreadsheet or presentation changes into a new version kept with the reply; the user's file stays
+  // as it was
+  if (sheetChanges.length > 0 || slideChanges.length > 0) {
     try {
-      const made = await makeSheetVersions(history, sheetChanges);
+      const sheets = await makeSheetVersions(history, sheetChanges);
+      const slides = await makeSlideVersions(history, slideChanges);
       setReply((reply) => ({
         ...reply,
-        attachments: [...(reply.attachments ?? []), ...made.attachments],
-        sheetVersions: made.versions,
+        attachments: [...(reply.attachments ?? []), ...sheets.attachments, ...slides.attachments],
+        sheetVersions: [...sheets.versions, ...slides.versions],
       }));
     } catch (e) {
       onError(i18n.t("reply.fileVersionFailed", { error: errorMessage(e) }));

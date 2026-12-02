@@ -1,0 +1,176 @@
+/* Presentations written by the model: a file with its slides as thumbnails, in the deck's own colors and fonts */
+
+.presentation-slides {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  padding: 12px;
+}
+
+.slide-thumb {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Sizes in em of a fixed base. Not positioned: WebKit leaves a positioned box with hidden overflow out of the shared
+   image. */
+.slide-thumb-page {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 1.43em 1.19em 1.19em;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--slide-background);
+  color: var(--slide-text);
+  font-family: var(--slide-body);
+  font-size: calc(8px * var(--font-scale));
+  line-height: 1.25;
+}
+
+.slide-thumb-title {
+  overflow: hidden;
+  color: var(--slide-title);
+  font-family: var(--slide-headings);
+  font-size: 1.67em;
+  font-weight: 700;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slide-thumb-bar {
+  display: block;
+  flex-shrink: 0;
+  width: 2.14em;
+  height: 0.14em;
+  margin: 0.36em 0 0.71em;
+  background: var(--slide-bar);
+}
+
+.slide-thumb-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 0.71em;
+}
+
+.slide-thumb-body > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.slide-thumb-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.29em;
+  overflow: hidden;
+}
+
+.slide-thumb-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slide-thumb-line::before {
+  content: "•";
+  margin-right: 0.36em;
+  color: var(--slide-bar);
+}
+
+.slide-thumb-line.level-1 {
+  padding-left: 0.95em;
+}
+
+.slide-thumb-line.level-2,
+.slide-thumb-line.level-3 {
+  padding-left: 1.9em;
+}
+
+.slide-thumb-table {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.81em;
+}
+
+.slide-thumb-table > span {
+  display: flex;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.35);
+}
+
+.slide-thumb-table > span.head {
+  background: var(--slide-title);
+  color: var(--slide-background);
+  font-weight: 700;
+}
+
+.slide-thumb-table i {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0.14em 0.24em;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slide-thumb-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  align-self: center;
+}
+
+.slide-thumb-missing {
+  align-self: center;
+  font-style: italic;
+  text-align: center;
+}
+
+/* The cover and section slides: the title by a bar, in the middle */
+.slide-thumb-cover {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.71em;
+}
+
+.slide-thumb-cover .slide-thumb-bar {
+  width: 0.24em;
+  height: 5.24em;
+  margin: 0;
+}
+
+.slide-thumb-cover > span:last-child {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.48em;
+}
+
+.slide-thumb.cover .slide-thumb-title,
+.slide-thumb.section .slide-thumb-title {
+  font-size: 2.02em;
+  white-space: normal;
+}
+
+.slide-thumb-subtitle {
+  font-size: 1.1em;
+}
+
+.slide-thumb figcaption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: calc(11px * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+}
+
+.slide-thumb-notes {
+  display: flex;
+}

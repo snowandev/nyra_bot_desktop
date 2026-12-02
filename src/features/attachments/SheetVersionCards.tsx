@@ -1,5 +1,6 @@
 import { Download, Eye, Layers, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { slideChangesSummary } from "@/features/presentations/slideVersions";
 import { sheetsSummary } from "@/features/workspace/cellGrid";
 import type { SheetVersion } from "@/shared/types";
 
@@ -11,7 +12,7 @@ type Props = {
   openId?: string;
 };
 
-// The versions a reply made of attached spreadsheets. Nothing was written to disk, so there is nothing to approve: the
+// The versions a reply made of attached spreadsheets and presentations. Nothing was written to disk, so there is nothing to approve: the
 // border is solid from the start, and the user's attachment stays as it was.
 export function SheetVersionCards({ versions, onView, onSave, openId }: Props) {
   const { t } = useTranslation();
@@ -19,7 +20,7 @@ export function SheetVersionCards({ versions, onView, onSave, openId }: Props) {
     <section className="change-proposals" aria-label={t("attachments.versions.cards.label")}>
       <ul className="change-proposals-list">
         {versions.map((v) => {
-          const summary = sheetsSummary(v.cells).join(", ");
+          const summary = (v.slides ? slideChangesSummary(v.slides) : sheetsSummary(v.cells)).join(", ");
           if (v.error) {
             return (
               <li key={v.id}>
@@ -77,7 +78,7 @@ export function SheetVersionCards({ versions, onView, onSave, openId }: Props) {
                   </span>
                 </span>
                 <span className="change-card-actions">
-                  {!restored && (
+                  {!restored && v.cells.length > 0 && (
                     <button type="button" className="outline-button small" data-review-id={v.id} onClick={() => onView(v.id)}>
                       <Eye size={14} strokeWidth={2} />
                       {t("attachments.versions.group.viewChanges")}
@@ -89,6 +90,11 @@ export function SheetVersionCards({ versions, onView, onSave, openId }: Props) {
                   </button>
                 </span>
               </div>
+              {v.slides?.missing.map((m) => (
+                <p key={`${m.slide}:${m.text}`} className="change-card-reason">
+                  {t("attachments.versions.slides.missing", { slide: m.slide, text: m.text })}
+                </p>
+              ))}
             </li>
           );
         })}

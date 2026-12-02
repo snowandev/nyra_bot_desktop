@@ -72,11 +72,7 @@ pub fn orphaned(
     Ok(found)
 }
 
-fn unescaped_entity(name: &str) -> Option<String> {
-    quick_xml::escape::unescape(&format!("&{name};"))
-        .ok()
-        .map(|s| s.into_owned())
-}
+use crate::ooxml::entity as unescaped_entity;
 
 /// The group's index when the element is the formula of a shared group
 pub fn shared_index(element: &quick_xml::events::BytesStart) -> Option<String> {

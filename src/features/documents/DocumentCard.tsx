@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { MarkdownDocument } from "./documents";
 import { formatBytes, textBytes } from "@/shared/lib/format";
 import { CopyButton } from "@/shared/ui/CopyButton";
+import { copyMarkdown } from "@/features/markdown/markdownClipboard";
 import { Markdown } from "@/features/markdown/Markdown";
 import { SaveDocumentButton } from "./SaveDocumentButton";
 
@@ -47,7 +48,7 @@ export function DocumentCard({ document, isWriting, isForImage = false }: Props)
         ) : (
           !isForImage && (
             <span className="document-card-actions">
-              <CopyButton text={content} label={t("documents.copy")} showLabel />
+              <CopyButton copy={() => copyMarkdown(content)} label={t("documents.copy")} showLabel />
               <SaveDocumentButton filename={filename} content={content} title={title} />
             </span>
           )

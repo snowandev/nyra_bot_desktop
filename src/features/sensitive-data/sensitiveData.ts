@@ -203,8 +203,8 @@ export function withSecretsHidden(text: string, words = FOR_MODEL): { text: stri
 }
 
 // "Ocultar antes de enviar": the message and the files attached to it with every secret's value hidden, before it
-// leaves for a cloud provider. A file keeps only what was checked: a spreadsheet loses the original file kept to make
-// versions, and a PDF the pictures of its pages, either of which could still show the value. Files sent with earlier
+// leaves for a cloud provider. A file keeps only what was checked: a spreadsheet or presentation loses the original file kept
+// to make versions, and a PDF the pictures of its pages, either of which could still show the value. Files sent with earlier
 // messages are already gone and aren't touched.
 export function hideSecrets(text: string, files: Attachment[]) {
   const words = forUser();
@@ -215,7 +215,7 @@ export function hideSecrets(text: string, files: Attachment[]) {
     const result = withSecretsHidden(file.data, words);
     if (result.hidden === 0) return [];
     hidden += result.hidden;
-    const { workbook: _workbook, visuals: _visuals, pages: _pages, ...rest } = file;
+    const { workbook: _workbook, presentation: _presentation, visuals: _visuals, pages: _pages, ...rest } = file;
     return [{ ...rest, data: result.text }];
   });
   return { text: message.text, files: changed, hidden };
