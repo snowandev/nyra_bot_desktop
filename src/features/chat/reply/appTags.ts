@@ -32,6 +32,8 @@ const OTHER_APP_TAGS = [
   "command-search",
   "command-wait",
   "commands-run",
+  "task-results",
+  "task",
   "browser-page",
   "browser-error",
   "browser-screenshot",

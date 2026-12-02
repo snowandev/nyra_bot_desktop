@@ -43,6 +43,7 @@ import { MessageItem } from "./MessageItem";
 import { MessageUndoNotice } from "./MessageUndoNotice";
 import { PendingChangesNotice } from "@/features/workspace/PendingChangesNotice";
 import { CommandReminder } from "@/features/terminal/CommandReminder";
+import { PendingCommands } from "@/features/terminal/PendingCommands";
 import { ReasoningSummary } from "./ReasoningSummary";
 import { ShareCard } from "@/features/share/ShareCard";
 import { SummaryDivider } from "./SummaryDivider";
@@ -314,8 +315,14 @@ export function ChatView(props: Props) {
   const contextState = contextStateOf(conversation.messages, modelLimit);
   const lastUsage = [...conversation.messages].reverse().find((m) => m.role === "assistant" && m.usage)?.usage;
   const lastMessage = conversation.messages[conversation.messages.length - 1];
-  // The command of the reply that needs the user now: waiting for permission, running or asking something
-  const activeCommand = lastMessage?.commands?.find((run) => ["pending", "running", "asking"].includes(run.state));
+  // The reply's commands and its tasks': the one that needs the user now (waiting for permission, running or asking
+  // something), and all those waiting for permission
+  const replyRuns = [
+    ...(lastMessage?.commands ?? []),
+    ...(lastMessage?.tasks?.list.flatMap((task) => task.commands ?? []) ?? []),
+  ];
+  const activeCommand = replyRuns.find((run) => ["pending", "running", "asking"].includes(run.state));
+  const pendingRuns = replyRuns.filter((run) => run.state === "pending");
   // A reply that starts by asking for a command shows its card at once, before any text
   const isWaitingForFirstToken =
     isReplying && lastMessage?.role === "assistant" && !lastMessage.content && !hasReplyCards(lastMessage);
@@ -741,7 +748,8 @@ export function ChatView(props: Props) {
             {(isSummarizing || summaryError) && (
               <SummaryStatus error={summaryError} onRetry={onRetrySummary} onCancel={onCancelSummary} />
             )}
-            {isReplying && <CommandReminder run={activeCommand} />}
+            {isReplying && pendingRuns.length > 1 && <PendingCommands runs={pendingRuns} />}
+            {isReplying && pendingRuns.length <= 1 && <CommandReminder run={activeCommand} />}
             {showPendingNotice && (
               <PendingChangesNotice
                 count={pendingChanges.length}

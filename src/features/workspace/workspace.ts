@@ -79,6 +79,21 @@ export const learnedLimit = (failedTokens: number) => Math.max(MIN_LEARNED_CONTE
 export const indexBudget = (contextWindow: number | undefined) =>
   Math.floor((contextWindow ?? DEFAULT_CONTEXT) * INDEX_SHARE);
 
+// Below this, a round of reads would hold barely a page: the reply doesn't read the folder at all
+export const MIN_READ_BUDGET = 4000;
+
+// In English, which models follow most reliably
+export const NO_ROOM_TO_READ =
+  "<app-instructions>\nThere is no room left in this reply to read the files of the folder. Answer from its index " +
+  "and what you already know, and tell the user in one sentence that you couldn't read the files this time.\n" +
+  "</app-instructions>";
+
+// The same, when the reply can split the work into tasks: each reads with room of its own
+export const NO_ROOM_TO_READ_BUT_TASKS =
+  "<app-instructions>\nThere is no room left in this reply for you to read the files of the folder yourself. If " +
+  "the user's message needs them, split the work into tasks: each one reads the folder with room of its own. " +
+  "Otherwise answer from its index and what you already know.\n</app-instructions>";
+
 // The room a reply's exploration has: what is left of the context once the conversation and the rest are in
 export function readBudget(contextWindow: number | undefined, usedTokens: number) {
   return Math.max(0, (contextWindow ?? DEFAULT_CONTEXT) - usedTokens - OUTPUT_RESERVE);

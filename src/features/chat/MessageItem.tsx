@@ -12,6 +12,7 @@ import type { ShareAction } from "@/features/share/share";
 import type { Attachment, CommitProposal, Message, ReplyStats } from "@/shared/types";
 import { CitedSources } from "@/features/web/CitedSources";
 import { CopyButton } from "@/shared/ui/CopyButton";
+import { TasksCard } from "@/features/tasks/TasksCard";
 import { copyMarkdown } from "@/features/markdown/markdownClipboard";
 import { ChangeProposals } from "@/features/workspace/ChangeProposals";
 import { CommitCard } from "@/features/projects/CommitCard";
@@ -147,6 +148,7 @@ export const MessageItem = memo(function MessageItem(props: Props) {
       const transcript = attachmentsById.get(id);
       return transcript ? [{ at, key: `transcript-${id}`, card: <TranscriptCard transcript={transcript} /> }] : [];
     }),
+    ...(message.tasks ? [{ at: message.tasks.at, key: "tasks", card: <TasksCard tasks={message.tasks} /> }] : []),
   ];
   // The one chosen with "/" first, then the ones the model asked for
   const skillNames = [...new Set([...(chosenSkill ? [chosenSkill] : []), ...(message.skillsUsed ?? [])])];

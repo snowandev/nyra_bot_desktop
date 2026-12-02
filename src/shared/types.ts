@@ -93,6 +93,8 @@ export type Message = {
   // Transcripts of attached audio the reply got, shown as documents where it asked for them; each is attached to the
   // message that brought its audio, by this id
   transcripts?: { at: number; id: string }[];
+  // Tasks the reply split the work into, run at the same time, with their reports; at is where their card goes
+  tasks?: ReplyTasks;
   // The other versions of a regenerated reply; the one shown is the message itself, at versionIndex among all
   otherVersions?: ReplyVersion[];
   versionIndex?: number;
@@ -347,7 +349,40 @@ export type ReplyVersion = Pick<
   | "screen"
   | "toolCalls"
   | "transcripts"
+  | "tasks"
 >;
+
+// proposed: waiting for the user to let them run (a paid API); declined: the user chose an answer without them
+export type ReplyTasks = {
+  id: string;
+  at: number;
+  state: "proposed" | "running" | "declined" | "ended";
+  list: ReplyTask[];
+};
+
+// A task's latest step: reading in the folder, searching it or the web, or running a command
+export type TaskActivity =
+  | { kind: "read" | "list" | "outline"; path: string }
+  | { kind: "grep" | "find" | "search"; query: string }
+  | { kind: "command"; command: string };
+
+// One task of a reply: its own clean context, with a skill if the model gave it one, that ends with a report
+export type ReplyTask = {
+  id: string;
+  n: number;
+  // What the model asked it to do
+  instruction: string;
+  skill?: string;
+  // waiting: nothing arrived from the model yet (it may be queued); retrying: the provider asked to wait
+  state: "waiting" | "retrying" | "working" | "done" | "failed" | "stopped";
+  // What it is doing now, while it works
+  activity?: TaskActivity;
+  commands?: CommandRun[];
+  report?: string;
+  error?: string;
+  startedAt?: number;
+  durationMs?: number;
+};
 
 // durationMs is set once the model stops thinking
 // durationMs: what it thought so far. thinkingSince: while it thinks again (after a command, say), when that started

@@ -14,7 +14,8 @@ export type BrowserRequest = "browse" | "click" | "type" | "key" | "pageSearch" 
 // "escalate": the main model says the task needs the one for demanding tasks («Automático»); "transcribe" asks for the
 // transcript of an attached audio; "tool" uses a tool of one of the user's MCP servers; "look" captures the user's
 // screen, "point" marks something on it and "watch" waits, while guiding, for the user to do a step; "screenClick",
-// "screenType", "screenKey" and "screenScroll" use the user's mouse and keyboard on it
+// "screenType", "screenKey" and "screenScroll" use the user's mouse and keyboard on it; "tasks" splits the work into
+// tasks that run at the same time
 export type RequestKind =
   | "search"
   | "skill"
@@ -28,7 +29,8 @@ export type RequestKind =
   | "point"
   | "watch"
   | ScreenAction
-  | "tool";
+  | "tool"
+  | "tasks";
 
 // Each request's tag name, after "nyra-": the one list every pattern below is built from
 const TAG_NAMES: Record<RequestKind, string> = {
@@ -64,6 +66,7 @@ const TAG_NAMES: Record<RequestKind, string> = {
   screenKey: "screen-key",
   screenScroll: "screen-scroll",
   tool: "tool",
+  tasks: "tasks",
 };
 
 const TAGS = Object.fromEntries(
@@ -197,6 +200,30 @@ export function readRunRound(text: string) {
 export function charsAfterLastRunTag(text: string) {
   const { end } = readRunRound(text);
   return RUN_TAG_START.test(text.slice(end)) ? 0 : text.length - end;
+}
+
+const OUTPUT_TAG = tagPattern(["output", "outputSearch"]);
+// Where a read of a command's output starts
+const OUTPUT_TAG_START = new RegExp(`<nyra-(${requestNames(["output", "outputSearch"])})>`);
+
+export type OutputRead = { kind: "output" | "outputSearch"; value: string };
+
+// Every read of commands' output the model asked for in one reply, in order, and where the last one ends
+export function readOutputRound(text: string) {
+  const reads: OutputRead[] = [];
+  let end = 0;
+  for (const match of text.matchAll(OUTPUT_TAG)) {
+    const value = match[2].trim();
+    if (value) reads.push({ kind: match[1] === "output" ? "output" : "outputSearch", value });
+    end = match.index + match[0].length;
+  }
+  return { reads, end };
+}
+
+// Text written past the last read, never one still being written
+export function charsAfterLastOutputTag(text: string) {
+  const { end } = readOutputRound(text);
+  return OUTPUT_TAG_START.test(text.slice(end)) ? 0 : text.length - end;
 }
 
 // Where the text that can be shown ends: a tag being written ("<nyra-ru") is held back until it is clear what it is

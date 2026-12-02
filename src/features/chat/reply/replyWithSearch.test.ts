@@ -185,6 +185,87 @@ describe("replyWithSearch", () => {
     expect(r.text()).not.toContain("</nyra-watch>");
   });
 
+  it("hands the work to tasks once and answers from their reports, in any language", async () => {
+    for (const [preface, answer] of [
+      ["Reviso tres cosas a la vez.", "Todo en orden."],
+      ["I'll check three things at once.", "All good."],
+      ["Je vérifie trois choses.", "Tout va bien."],
+    ]) {
+      const asked: string[] = [];
+      const r = startReply([`${preface}\n<nyra-tasks>\nUna\nDos\n</nyra-tasks>`, answer], {
+        tasks: {
+          canAsk: () => asked.length === 0,
+          run: async (value) => {
+            asked.push(value);
+            return { role: "user", content: "<task-results>informes</task-results>" };
+          },
+        },
+      });
+      await expect(r.reply).resolves.toMatchObject({ received: true });
+      expect(asked).toEqual(["Una\nDos"]);
+      expect(r.everShown()).not.toContain("nyra-tasks");
+      expect(r.text()).toContain(answer);
+      expect(r.requests[1].at(-1)?.content).toContain("<task-results>informes</task-results>");
+    }
+  });
+
+  it("tells a task that only said what it would do to do it, in any language", async () => {
+    for (const announcement of [
+      "Empezaré buscando los patrones típicos de consultas SQL.",
+      "I'll start by looking for SQL queries.",
+      "Je vais d'abord chercher les requêtes SQL.",
+    ]) {
+      const r = folderRun([announcement, "<nyra-grep>executeQuery</nyra-grep>", "Ninguna consulta concatena texto."], {
+        expectsWork: true,
+      });
+      await r.reply;
+      expect(r.requests[1].at(-1)).toEqual(ANSWER_OR_ASK);
+      expect(r.asked).toEqual([["grep:executeQuery"]]);
+      expect(r.text()).toBe("Ninguna consulta concatena texto.");
+    }
+    // A normal reply may be that short
+    const plain = folderRun(["No hay pruebas en esta carpeta."]);
+    await plain.reply;
+    expect(plain.requests).toHaveLength(1);
+  });
+
+  it("reads every part of a command's output the model asks for in one turn", async () => {
+    const r = runWithCommands([
+      "Leo el resultado completo.\n<nyra-output>1 1-300</nyra-output>\n<nyra-output>1 301-600</nyra-output>\n<nyra-output-search>1 high</nyra-output-search>",
+      "Hay 3 vulnerabilidades altas.",
+    ]);
+    await r.reply;
+    expect(r.reads).toEqual(["1 1-300", "1 301-600", "1 high"]);
+    expect(r.requests).toHaveLength(2);
+    expect(r.text()).toBe("Hay 3 vulnerabilidades altas.");
+    expect(r.everShown()).not.toContain("<nyra-output");
+  });
+
+  it("runs the commands, then reads their long output in parts in the next turn, and answers", async () => {
+    const r = runWithCommands([
+      "Ejecuto ambos comandos.\n<nyra-run>cd frontend && npm audit --json</nyra-run>\n<nyra-run>mvn dependency:tree</nyra-run>",
+      "Los leo ahora.\n<nyra-output>1 1-300</nyra-output>\n<nyra-output>1 300-600</nyra-output>\n<nyra-output>1 600-1004</nyra-output>\n<nyra-output>2 1-51</nyra-output>",
+      "Resumen por gravedad.",
+    ]);
+    await r.reply;
+    expect(r.reads).toEqual(["1 1-300", "1 300-600", "1 600-1004", "2 1-51"]);
+    expect(r.requests).toHaveLength(3);
+    expect(r.text()).toContain("Resumen por gravedad.");
+    expect(r.text()).not.toContain("<nyra-output");
+  });
+
+  it("reads earlier output asked for along with a new command, in the same round", async () => {
+    const r = runWithCommands([
+      "<nyra-output>1 1-50</nyra-output>\n<nyra-run>mvn dependency:tree</nyra-run>",
+      "Listo.",
+    ]);
+    await r.reply;
+    expect(r.asked).toEqual([[{ command: "mvn dependency:tree", background: false }]]);
+    expect(r.reads).toEqual(["1 1-50"]);
+    expect(r.requests[1].at(-1)?.content).toContain("<command-output>");
+    expect(r.text()).toBe("Listo.");
+  });
+
   it("answers without searching when the model doesn't ask", async () => {
     const r = run(["Python es un lenguaje."]);
     await expect(r.reply).resolves.toMatchObject({ received: true });

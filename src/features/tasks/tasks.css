@@ -1,0 +1,207 @@
+/* The tasks a reply split its work into: one row each, with what it does, and its commands and report when open */
+
+.tasks-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  font-family: var(--font-app);
+}
+
+.tasks-card.proposed {
+  border-color: rgba(var(--warning-rgb), 0.6);
+}
+
+.tasks-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tasks-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.tasks-card-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tasks-card-title b {
+  color: var(--text);
+  font-size: calc(13.5px * var(--font-scale));
+}
+
+.tasks-card-title small {
+  color: var(--text-muted);
+  font-size: calc(12.5px * var(--font-scale));
+}
+
+.tasks-card-consent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.tasks-card-consent p {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: calc(13px * var(--font-scale));
+}
+
+.tasks-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.tasks-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-row {
+  border-radius: 10px;
+}
+
+.task-row-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.task-row-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.task-row-head:not(:disabled):hover {
+  background: var(--surface-hover);
+}
+
+.task-row-head:disabled {
+  cursor: default;
+}
+
+.task-row-icon {
+  display: flex;
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.task-row.working .task-row-icon {
+  color: var(--accent);
+}
+
+.task-row.done .task-row-icon {
+  color: var(--success);
+}
+
+.task-row.failed .task-row-icon {
+  color: var(--danger);
+}
+
+.task-row.retrying .task-row-icon {
+  color: var(--warning-text);
+}
+
+.task-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.task-row-instruction {
+  color: var(--text);
+  font-size: calc(13px * var(--font-scale));
+  overflow-wrap: anywhere;
+}
+
+.task-row-text small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.task-row-status {
+  overflow-wrap: anywhere;
+}
+
+.task-row.failed .task-row-status {
+  color: var(--danger);
+}
+
+.task-row-skill {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: calc(11.5px * var(--font-scale));
+}
+
+.task-row-chevron {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.task-row-chevron.open {
+  transform: rotate(90deg);
+}
+
+.task-row-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 8px 32px;
+}
+
+.task-row-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: calc(12.5px * var(--font-scale));
+  overflow-wrap: anywhere;
+}
+
+.task-row-report {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-family: var(--font-chat);
+  font-size: calc(13.5px * var(--font-scale));
+}

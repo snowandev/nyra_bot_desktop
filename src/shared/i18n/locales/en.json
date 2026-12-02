@@ -1244,6 +1244,16 @@
       "show": "Go to message",
       "emptyTitle": "Nothing running",
       "emptyText": "Commands and programs that are still running show here, like a server Nyra left running."
+    },
+    "pending": {
+      "count_one": "{{count, number}} command needs your permission",
+      "count_other": "{{count, number}} commands need your permission",
+      "review": "Review",
+      "approveAll": "Approve all",
+      "reviewByHand": "review this one yourself, just in case",
+      "approve_one": "Approve {{count, number}}",
+      "approve_other": "Approve {{count, number}}",
+      "cancel": "Cancel"
     }
   },
   "code": {
@@ -1568,7 +1578,9 @@
       "cannotOpen": "{{path}} can't be opened. {{reason}}",
       "openFailed": "{{path}} couldn't be opened: {{error}}",
       "revealFailed": "{{path}} couldn't be shown: {{error}}"
-    }
+    },
+    "noRoomToRead": "Nyra ran out of context to read files. To free up space, turn off the MCP tools you don't use here or use a model with more context.",
+    "noRoomToReadCompact": "Nyra ran out of context to read files. To free up space, use the /compact command."
   },
   "changes": {
     "state": {
@@ -3552,5 +3564,38 @@
     "table": "Table of {{rows}} rows",
     "missingImage": "Image: {{description}}",
     "createFailed": "Couldn't create the presentation."
+  },
+  "tasks": {
+    "noReport": "It ended without writing its report.",
+    "label": "Parallel tasks",
+    "title": "Parallel tasks",
+    "proposed_one": "Nyra wants to do {{count, number}} task",
+    "proposed_other": "Nyra wants to do {{count, number}} tasks at once",
+    "declined": "Answered without tasks",
+    "allEnded_one": "The task ended",
+    "allEnded_other": "All {{count, number}} tasks ended",
+    "progress": "{{done, number}} of {{count, number}} finished",
+    "consent_one": "The task uses your API on its own, so it spends more tokens than a normal reply.",
+    "consent_other": "Each task uses your API on its own, so this spends more tokens than a normal reply.",
+    "run_one": "Do it",
+    "run_other": "Do all {{count, number}}",
+    "answerWithout": "Answer without tasks",
+    "stop": "Stop this task",
+    "stopOne": "Stop task {{n}}",
+    "state": {
+      "waiting": "Waiting",
+      "retrying": "The provider asked to wait. Trying again in a moment…",
+      "working": "Working…",
+      "done": "Done",
+      "failed": "Failed",
+      "stopped": "Stopped"
+    },
+    "activity": {
+      "read": "Reading {{name}}",
+      "folder": "Looking at {{name}}",
+      "folderSearch": "Searching the folder for “{{query}}”",
+      "webSearch": "Searching the web for “{{query}}”",
+      "command": "Running {{command}}"
+    }
   }
 }

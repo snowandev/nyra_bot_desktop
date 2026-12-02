@@ -7,7 +7,7 @@ import { modifierLabel, platformName } from "@/shared/lib/platform";
 import { HighlightedCode } from "@/features/markdown/HighlightedCode";
 import type { CommandRun } from "@/shared/types";
 import { approveCommand, isAwaitingDecision, onDecisionsChange, rejectCommand, stopRunningCommand } from "./commandControl";
-import { codeRisk, commandRisk, riskText } from "./commandRisks";
+import { riskText } from "./commandRisks";
 import { CodeFiles } from "./CodeFiles";
 import { languageName, runLabel } from "./programs";
 import { useTrackVisibility } from "./commandVisibility";
@@ -16,7 +16,7 @@ import { CommandOutput } from "./CommandOutput";
 import { CommandText } from "./CommandText";
 import { OutputReads } from "./OutputReads";
 import { SkillScriptViewer } from "./SkillScriptViewer";
-import { skillScriptIn, withoutSkillFolders } from "./skillScripts";
+import { runRisk, skillScriptIn } from "./skillScripts";
 import { useSkillsContext } from "@/features/skills/skillsContext";
 import { endingOf } from "./outputText";
 
@@ -71,11 +71,7 @@ export function CommandCard({ run, onView }: Props) {
   // A skill's script: its folder doesn't count as leaving the connected one, and it can be read before it runs
   const script = program ? null : skillScriptIn(shown, skills);
   const beforeRunning = state === "pending" || state === "queued";
-  const risk = !beforeRunning
-    ? null
-    : program
-      ? codeRisk(shown)
-      : commandRisk(shown, withoutSkillFolders(shown, skills));
+  const risk = beforeRunning ? runRisk(run, shown, skills) : null;
   const where = program ? ` · ${languageName(program.language)}` : platformName === "windows" ? " · PowerShell" : "";
   const label = runLabel(run);
   const texts = program ? "terminal.code" : "terminal.card";

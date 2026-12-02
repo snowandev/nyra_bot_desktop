@@ -20,3 +20,23 @@ export function withoutOrigin(init: RequestInit): RequestInit {
   result.set("Origin", "");
   return { ...init, headers: result };
 }
+
+// The provider refused for asking too often (HTTP 429); retryAfterMs is how long it asked to wait, when it said
+export class RateLimitError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterMs?: number,
+  ) {
+    super(message);
+    this.name = "RateLimitError";
+  }
+}
+
+// Retry-After comes in seconds or as a date
+export function retryAfterMs(value: string | null | undefined, now = Date.now()) {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - now);
+}

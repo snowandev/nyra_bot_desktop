@@ -36,6 +36,7 @@ export const isModelSettingsKey = (key: string | null) => key === null || MODEL_
 const COLLAPSED_SECTIONS_KEY = "nyrabot.collapsedSections";
 const LEARNED_CONTEXTS_KEY = "nyrabot.learnedContexts";
 const LOADED_CONTEXTS_KEY = "nyrabot.loadedContexts";
+const TOKEN_RATIOS_KEY = "nyrabot.tokenRatios";
 const TRAY_NOTICE_KEY = "nyrabot.trayNoticeShown";
 const QUICK_LAST_KEY = "nyrabot.quickLast";
 const SPACE_KEY = "nyrabot.space";
@@ -427,6 +428,15 @@ function readTokensByModel(key: string): Record<string, number> {
 export const loadLearnedContexts = () => readTokensByModel(LEARNED_CONTEXTS_KEY);
 export const saveLearnedContext = (modelId: string, tokens: number) =>
   write(LEARNED_CONTEXTS_KEY, { ...loadLearnedContexts(), [modelId]: tokens });
+export const forgetLearnedContext = (modelId: string) => {
+  const { [modelId]: _forgotten, ...rest } = loadLearnedContexts();
+  write(LEARNED_CONTEXTS_KEY, rest);
+};
+
+// How many real tokens each model counts per estimated one, learned from its replies (tokenCalibration.ts)
+export const loadTokenRatios = () => readTokensByModel(TOKEN_RATIOS_KEY);
+export const saveTokenRatio = (modelId: string, ratio: number) =>
+  write(TOKEN_RATIOS_KEY, { ...loadTokenRatios(), [modelId]: ratio });
 
 // The context Ollama last loaded each model with while its size was left automatic. Ollama picks it from the memory
 // free when it loads the model, so it changes; this is the latest seen, for before the model is loaded again.

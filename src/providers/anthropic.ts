@@ -5,6 +5,7 @@ import { i18n } from "@/shared/i18n/i18n";
 import { contextSize } from "@/shared/lib/format";
 import type { Message, Model, ProviderConfig } from "@/shared/types";
 import type { Provider } from "./types";
+import { RateLimitError, retryAfterMs } from "./http";
 import { loadOnce } from "@/shared/lib/loadOnDemand";
 
 const DEFAULT_BASE_URL = "https://api.anthropic.com";
@@ -153,7 +154,12 @@ export const anthropic: Provider = {
       };
     } catch (e) {
       if (signal.aborted) throw e;
-      throw new Error(claudeErrorMessage(e, await loadSdk()), { cause: e });
+      const Anthropic = await loadSdk();
+      // The SDK already retried it; what is left to wait for is the caller's to decide
+      if (e instanceof Anthropic.RateLimitError) {
+        throw new RateLimitError(claudeErrorMessage(e, Anthropic), retryAfterMs(e.headers?.get("retry-after")));
+      }
+      throw new Error(claudeErrorMessage(e, Anthropic), { cause: e });
     }
   },
 };

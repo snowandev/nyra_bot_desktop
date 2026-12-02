@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { settledRun } from "@/features/terminal/commandTools";
+import { settledTasks } from "@/features/tasks/tasks";
 import { withTranscriptLinks } from "@/features/transcription/audioFiles";
 import { i18n } from "@/shared/i18n/i18n";
 import type {
@@ -81,7 +82,12 @@ export async function loadConversationData(id: string): Promise<StoredData | nul
   const choice: unknown = stored.modelChoice;
   const modelChoice = choice === "demanding" || choice === "main" ? choice : undefined;
   // A program left running after its reply was ended with the Nyra that ran it: no card shows it running any more
-  const settled = stored.messages.map((m) => (m.commands ? { ...m, commands: m.commands.map(settledRun) } : m));
+  // So were a reply's tasks
+  const settled = stored.messages.map((m) => ({
+    ...m,
+    ...(m.commands && { commands: m.commands.map(settledRun) }),
+    ...(m.tasks && { tasks: settledTasks(m.tasks) }),
+  }));
   return { ...stored, messages: withTranscriptLinks(settled), workspace, taskSkill, modelChoice };
 }
 

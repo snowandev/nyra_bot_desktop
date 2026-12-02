@@ -229,6 +229,17 @@ export async function deleteModel(config: ProviderConfig, name: string) {
   });
 }
 
+// Loads it with no prompt, as a reply would, with the same options (none: num_ctx goes only when the user set one), so
+// the chat that follows finds it ready and Ollama doesn't load it again
+export async function loadModel(config: ProviderConfig, name: string, signal?: AbortSignal) {
+  await request(endpoint(config, "/api/generate"), {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ model: name, stream: false }),
+    signal,
+  });
+}
+
 // keep_alive 0 tells Ollama to drop it from memory now; it loads again on its own the next time it's used
 export async function unloadModel(config: ProviderConfig, name: string) {
   await request(endpoint(config, "/api/generate"), {

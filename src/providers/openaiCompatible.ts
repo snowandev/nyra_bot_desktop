@@ -5,7 +5,7 @@ import { contentWithTextFiles, imageInputsOf } from "@/features/attachments/atta
 import { i18n } from "@/shared/i18n/i18n";
 import { contextSize } from "@/shared/lib/format";
 import type { ChatUsage, Message, Model, ProviderConfig } from "@/shared/types";
-import { endpoint, headers, withoutOrigin } from "./http";
+import { endpoint, headers, RateLimitError, retryAfterMs, withoutOrigin } from "./http";
 import type { Provider } from "./types";
 
 // The chat API that many services speak alike (OpenAI's Chat Completions): one implementation, and each service only
@@ -102,7 +102,11 @@ export async function send(config: ProviderConfig, service: Service, path: strin
     if (init.signal?.aborted) throw e;
     throw new Error(connectionError(service), { cause: e });
   }
-  if (!res.ok) throw new Error(statusMessage(service, res.status, await res.text().catch(() => "")));
+  if (!res.ok) {
+    const message = statusMessage(service, res.status, await res.text().catch(() => ""));
+    if (res.status === 429) throw new RateLimitError(message, retryAfterMs(res.headers.get("retry-after")));
+    throw new Error(message);
+  }
   return res;
 }
 

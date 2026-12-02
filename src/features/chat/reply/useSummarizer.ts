@@ -4,6 +4,7 @@ import { loadLoadedContexts } from "@/shared/storage/settings";
 import { errorMessage } from "@/shared/lib/errors";
 import { i18n } from "@/shared/i18n/i18n";
 import { completeText, configForModel } from "./modelRequest";
+import { asEstimated, tokenRatioOf } from "./tokenCalibration";
 import {
   fitsInTokens,
   planSummary,
@@ -46,7 +47,9 @@ export function useSummarizer({ configFor, reservedTokens, updateConversation }:
     // By hand, the context may not be measured yet; the limit then only sizes the summary
     const measured = contextStateOf(messages, limit)?.limit;
     const contextLimit = byHand ? (measured ?? limit?.limit ?? model.contextWindow) : measured;
-    const plan = contextLimit ? planSummary(messages, summary, contextLimit, reservedTokens, byHand) : null;
+    // In the units the estimates of the messages count, learned from the model's replies
+    const estimatedLimit = contextLimit && asEstimated(contextLimit, tokenRatioOf(model.id));
+    const plan = estimatedLimit ? planSummary(messages, summary, estimatedLimit, reservedTokens, byHand) : null;
     if (!provider || !plan) return;
 
     // The user's rules are left out on purpose: a style rule ("very short", "talk like a pirate") would distort

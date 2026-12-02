@@ -1,4 +1,6 @@
 import type { Skill } from "@/features/skills/skills";
+import type { CommandRun } from "@/shared/types";
+import { codeRisk, commandRisk } from "./commandRisks";
 
 // Commands that run a skill's own files, found by its folder in the command, with either kind of slash
 
@@ -36,3 +38,8 @@ export function withoutSkillFolders(command: string, skills: Skill[]) {
   for (const skill of skills) if (skill.dir) line = line.replace(anySlashes(skill.dir), ".");
   return line;
 }
+
+// What makes a command or program worth a second look before it runs; a skill's own folder doesn't count as leaving
+// the connected one
+export const runRisk = (run: CommandRun, shown: string, skills: Skill[]) =>
+  run.code ? codeRisk(shown) : commandRisk(shown, withoutSkillFolders(shown, skills));

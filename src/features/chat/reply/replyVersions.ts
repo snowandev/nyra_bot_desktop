@@ -22,6 +22,7 @@ const VERSION_FIELDS: Record<keyof ReplyVersion, true> = {
   screen: true,
   toolCalls: true,
   transcripts: true,
+  tasks: true,
 };
 const VERSION_KEYS = Object.keys(VERSION_FIELDS) as (keyof ReplyVersion)[];
 

@@ -2,6 +2,22 @@
 
 Lo que cambia en cada versión de Nyra Bot. Las mismas notas en inglés están en [CHANGELOG.md](CHANGELOG.md).
 
+## 0.9.8 · 2026-12-02
+
+### Novedades
+- Nyra puede repartir un pedido grande en tareas que trabajan al mismo tiempo, cada una con su propio contexto y sus herramientas, y luego responderte con lo que encontraron. Por ejemplo, revisar la seguridad de un proyecto por partes. En la respuesta ves cada tarea, qué está haciendo y su informe, y puedes detener una sin detener las demás.
+- Si varios comandos esperan tu permiso a la vez, sobre la caja de texto aparece un aviso para revisarlos o aprobarlos todos. Los que borran archivos, usan sudo o descargan y ejecutan algo se revisan uno por uno.
+
+### Mejoras
+- Nyra calcula mejor cuánto espacio le queda en el contexto: aprende de los tokens reales de cada modelo y, si un modelo de Ollama no está cargado, pregunta su tamaño real antes de empezar.
+- Si no queda espacio para leer archivos de la carpeta, Nyra lo dice al terminar y te sugiere cómo liberarlo.
+- Con una API de pago, Nyra te pregunta antes de lanzar tareas en paralelo.
+- Si el proveedor pide esperar por exceso de peticiones, la tarea espera y vuelve a intentarlo sola.
+
+### Arreglos
+- Nyra ya no se queda sin espacio para leer una carpeta por un límite viejo de memoria ni por contar dos veces su índice.
+- Cuando Nyra pide leer varias partes de la salida de un comando a la vez, ahora las lee todas y termina su respuesta.
+
 ## 0.9.7 · 2026-12-02
 
 ### Novedades

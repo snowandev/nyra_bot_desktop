@@ -186,6 +186,17 @@ export function skillLoadedMessage(found: Skill[], missing: string[], canAskAnot
   return { role: "user", content: lines.join("\n") };
 }
 
+// A skill a task of the reply follows: its instructions go with the task, with no round trip to ask for them
+export function skillForTask(skill: Skill, canRunCommands: boolean) {
+  return [
+    skillBlock(skill),
+    "<app-instructions>",
+    `Do your task following the instructions of the skill "${skill.name}". ${LANGUAGE_NOTE} ` +
+      `${filesNote([skill], canRunCommands)} Do not mention the skill or this note.`,
+    "</app-instructions>",
+  ].join("\n");
+}
+
 // Room for the instructions a reply can load: the largest skills, as many as one reply can ask for
 export function loadedSkillsTokens(skills: Skill[]) {
   return skills

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  forgetLearnedContext,
   loadCollapsedSections,
   loadDefaultSkills,
   loadLearnedContexts,
@@ -33,6 +34,13 @@ describe("settings in localStorage", () => {
     expect(loadLearnedContexts()).toBe(first);
     store.set("nyrabot.learnedContexts", JSON.stringify({ qwen: 4096, malo: "x" }));
     expect(loadLearnedContexts()).toEqual({ qwen: 4096 });
+  });
+
+  it("forgets one model's learned context and keeps the others'", () => {
+    saveLearnedContext("qwen", 16384);
+    saveLearnedContext("gemma", 20000);
+    forgetLearnedContext("qwen");
+    expect(loadLearnedContexts()).toEqual({ gemma: 20000 });
   });
 
   it("fills in defaults and drops personalization values that aren't text", () => {

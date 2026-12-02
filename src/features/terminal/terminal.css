@@ -892,3 +892,53 @@
   gap: 6px;
   margin-top: 4px;
 }
+
+/* Several commands waiting at once: the line, and the list shown before approving them all */
+.command-reminder.pending-commands {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.pending-commands-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pending-commands-line > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.pending-commands-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.pending-commands-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.pending-commands-list code {
+  overflow-wrap: anywhere;
+}
+
+.pending-commands-list li.risky,
+.pending-commands-list li.risky small {
+  color: var(--warning-text);
+}
+
+.pending-commands-actions {
+  display: flex;
+  gap: 8px;
+}

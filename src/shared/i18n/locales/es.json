@@ -1282,6 +1282,18 @@
       "show": "Ir al mensaje",
       "emptyTitle": "Nada en marcha",
       "emptyText": "Aquí aparecen los comandos y programas que siguen ejecutándose, como un servidor que Nyra dejó en marcha."
+    },
+    "pending": {
+      "count_one": "{{count, number}} comando espera tu permiso",
+      "count_many": "{{count, number}} comandos esperan tu permiso",
+      "count_other": "{{count, number}} comandos esperan tu permiso",
+      "review": "Revisar",
+      "approveAll": "Aprobar todos",
+      "reviewByHand": "revísalo tú, por si acaso",
+      "approve_one": "Aprobar {{count, number}}",
+      "approve_many": "Aprobar {{count, number}}",
+      "approve_other": "Aprobar {{count, number}}",
+      "cancel": "Cancelar"
     }
   },
   "code": {
@@ -1625,7 +1637,9 @@
       "cannotOpen": "No se puede abrir {{path}}. {{reason}}",
       "openFailed": "No se pudo abrir {{path}}: {{error}}",
       "revealFailed": "No se pudo mostrar {{path}}: {{error}}"
-    }
+    },
+    "noRoomToRead": "Nyra se quedó sin contexto para leer archivos. Para liberar espacio, desactiva las herramientas MCP que no uses aquí o usa un modelo con más contexto.",
+    "noRoomToReadCompact": "Nyra se quedó sin contexto para leer archivos. Para liberar espacio, usa el comando /compact."
   },
   "changes": {
     "state": {
@@ -3673,5 +3687,42 @@
     "missingImage": "Imagen: {{description}}",
     "createFailed": "No se pudo crear la presentación.",
     "slides_many": "{{count, number}} diapositivas"
+  },
+  "tasks": {
+    "noReport": "Terminó sin escribir su informe.",
+    "label": "Tareas en paralelo",
+    "title": "Tareas en paralelo",
+    "proposed_one": "Nyra quiere hacer {{count, number}} tarea",
+    "proposed_many": "Nyra quiere hacer {{count, number}} tareas a la vez",
+    "proposed_other": "Nyra quiere hacer {{count, number}} tareas a la vez",
+    "declined": "Respondió sin tareas",
+    "allEnded_one": "Terminó la tarea",
+    "allEnded_many": "Terminaron las {{count, number}} tareas",
+    "allEnded_other": "Terminaron las {{count, number}} tareas",
+    "progress": "{{done, number}} de {{count, number}} terminadas",
+    "consent_one": "La tarea usa tu API por separado, así que gasta más tokens que una respuesta normal.",
+    "consent_many": "Cada tarea usa tu API por separado, así que esto gasta más tokens que una respuesta normal.",
+    "consent_other": "Cada tarea usa tu API por separado, así que esto gasta más tokens que una respuesta normal.",
+    "run_one": "Hacerla",
+    "run_many": "Hacer las {{count, number}}",
+    "run_other": "Hacer las {{count, number}}",
+    "answerWithout": "Responder sin tareas",
+    "stop": "Detener esta tarea",
+    "stopOne": "Detener la tarea {{n}}",
+    "state": {
+      "waiting": "En espera",
+      "retrying": "El proveedor pidió esperar. Vuelve a intentarlo en un momento…",
+      "working": "Trabajando…",
+      "done": "Lista",
+      "failed": "Falló",
+      "stopped": "Detenida"
+    },
+    "activity": {
+      "read": "Leyendo {{name}}",
+      "folder": "Mirando {{name}}",
+      "folderSearch": "Buscando «{{query}}» en la carpeta",
+      "webSearch": "Buscando «{{query}}» en internet",
+      "command": "Ejecutando {{command}}"
+    }
   }
 }

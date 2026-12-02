@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { i18n } from "@/shared/i18n/i18n";
 import { fitToContext, tooLargeMessage } from "./contextFit";
 import { hasReplyCards } from "./replyCards";
 import { errorMessage, isOutOfMemory, outOfMemoryMessage } from "@/shared/lib/errors";
@@ -10,9 +11,12 @@ import { withoutRequestTags } from "./replyTags";
 import { withoutEmptyVersion } from "./replyVersions";
 import { applyReplyOutcome, type MemoryAccess } from "./replyOutcome";
 import { replyWithSearch } from "./replyWithSearch";
+import { asEstimated, recordTokens, tokenRatioOf } from "./tokenCalibration";
 import { prepareReplyTools } from "./replyTools";
 import { throwIfStopped, untilStopped } from "./stopped";
-import { type Skill, skillLoadedMessage } from "@/features/skills/skills";
+import { type Skill, skillForTask, skillLoadedMessage } from "@/features/skills/skills";
+import { activityOfSteps, settledTasks, TASK_AGAIN_NOTE, taskMessage, tasksPrompt } from "@/features/tasks/tasks";
+import { taskTools } from "@/features/tasks/taskRunner";
 import { estimateTextTokens, estimateTokens, historyForModel } from "./summary";
 import type { UserRules } from "./userRules";
 import { explicitSearchQuery, type SearchStepProgress } from "@/features/web/webSearchAgent";
@@ -22,6 +26,9 @@ import {
   indexBudget,
   indexText,
   learnedLimit,
+  MIN_READ_BUDGET,
+  NO_ROOM_TO_READ,
+  NO_ROOM_TO_READ_BUT_TASKS,
   readBudget,
   withFolderNote,
   workspaceContext,
@@ -48,8 +55,9 @@ import { platformName } from "@/shared/lib/platform";
 import { type MeaningMatch, meaningSearch, outlineWorkspace, searchWorkspace } from "@/features/workspace/workspaceStorage";
 import { getProvider } from "@/providers";
 import { ollama } from "@/providers/ollama";
-import { embed, embeddingQuery, loadedContextWindow } from "@/providers/ollamaModels";
+import { embed, embeddingQuery, loadedContextWindow, loadModel } from "@/providers/ollamaModels";
 import {
+  forgetLearnedContext,
   loadLearnedContexts,
   loadLoadedContexts,
   loadPreferences,
@@ -188,26 +196,28 @@ function workspaceSetup(setup: WorkspaceSetup) {
     usedTokens + index.tokens + estimateTextTokens(guideText) + estimateTextTokens(earlierReads ?? ""),
   );
   const changed = changedSinceRead(history, files, folder.path);
-  const tools = workspaceTools({
-    name: folder.name,
-    root: folder.path,
-    files,
-    budget,
-    read: (path, from, to) => readWorkspaceText(folder.path, path, from, to, withVisuals),
-    search: (query) => searchWorkspace(folder.path, query),
-    outline: (path) => outlineWorkspace(folder.path, path),
-    find,
-    onSteps,
-    // A subfolder's own instructions come with the first file read in it
-    guides: {
-      followed: guides.map((g) => g.path),
-      inFolder: (directory) => guidesIn(directory, setup.guideNames, (path) => readGuideFile(folder.path, path)),
-    },
-    firstSteps: [
-      { kind: "changes", changes, done: true },
-      ...changed.map((path) => ({ kind: "changedSinceRead" as const, path, done: true })),
-    ],
-  });
+  const toolsWith = (onToolSteps: (steps: WorkspaceStep[]) => void, firstSteps: WorkspaceStep[], room = budget) =>
+    workspaceTools({
+      name: folder.name,
+      root: folder.path,
+      files,
+      budget: room,
+      read: (path, from, to) => readWorkspaceText(folder.path, path, from, to, withVisuals),
+      search: (query) => searchWorkspace(folder.path, query),
+      outline: (path) => outlineWorkspace(folder.path, path),
+      find,
+      onSteps: onToolSteps,
+      // A subfolder's own instructions come with the first file read in it
+      guides: {
+        followed: guides.map((g) => g.path),
+        inFolder: (directory) => guidesIn(directory, setup.guideNames, (path) => readGuideFile(folder.path, path)),
+      },
+      firstSteps,
+    });
+  const tools = toolsWith(onSteps, [
+    { kind: "changes", changes, done: true },
+    ...changed.map((path) => ({ kind: "changedSinceRead" as const, path, done: true })),
+  ]);
   // Only what stays the same between messages; earlierReads changes after each reply and goes in withFolderNote
   const prompt = [
     workspacePrompt(folder.name, index, snapshot.truncated, !!find),
@@ -220,7 +230,32 @@ function workspaceSetup(setup: WorkspaceSetup) {
   const modifiedOf = new Map(files.map((f) => [f.path, f.modified]));
   // What every request of the reply carries before reading anything
   const baseTokens = usedTokens + estimateTextTokens(prompt) + estimateTextTokens(earlierReads ?? "");
-  return { prompt, tools, changed, earlierReads, root: folder.path, name: folder.name, modifiedOf, baseTokens };
+  // A task of the reply looks and reports: the folder and its commands, without proposing changes
+  const taskPrompt = [
+    workspacePrompt(folder.name, index, snapshot.truncated, !!find),
+    guideText,
+    canRunCommands && commandsPrompt(platformName),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  // A task starts from a clean context: its room is what its own message and instructions leave, not the reply's
+  const taskBudget = (taskTokens: number) =>
+    readBudget(contextWindow, taskTokens + index.tokens + estimateTextTokens(guideText));
+  const taskTools = (onTaskSteps: (steps: WorkspaceStep[]) => void, taskTokens: number) =>
+    toolsWith(onTaskSteps, [], taskBudget(taskTokens));
+  return {
+    prompt,
+    tools,
+    changed,
+    earlierReads,
+    root: folder.path,
+    name: folder.name,
+    modifiedOf,
+    baseTokens,
+    budget,
+    taskPrompt,
+    taskTools,
+  };
 }
 
 // Without a folder there is no list of steps: the programs' cards say what they do
@@ -234,10 +269,13 @@ function withoutAppTags(reply: Message): Message {
   if (reply.role !== "assistant") return reply;
   // A program left running after the reply goes on; the rest that waited or ran was stopped with it
   const commands = reply.commands?.map((run) => (run.detached ? run : settledRun(run)));
-  if (!reply.content.includes("<")) return commands ? { ...reply, commands } : reply;
+  const tasks = reply.tasks && settledTasks(reply.tasks);
+  const settled = { ...reply, ...(commands && { commands }), ...(tasks && { tasks }) };
+  if (!reply.content.includes("<")) return settled;
   const content = cleanText(reply.content);
   const placed = commands?.map((run) => ({ ...run, at: cleanText(reply.content.slice(0, run.at)).length }));
-  return { ...reply, content, ...(placed && { commands: placed }) };
+  const placedTasks = tasks && { ...tasks, at: cleanText(reply.content.slice(0, tasks.at)).length };
+  return { ...settled, content, ...(placed && { commands: placed }), ...(placedTasks && { tasks: placedTasks }) };
 }
 
 // Writes a reply into its conversation as it arrives: searching, loading skills, the reasoning, and what is left once
@@ -302,11 +340,17 @@ export function useReplyStream(options: Options) {
     let closeBrowsing: (() => void) | undefined;
     let closeScreen: (() => void) | undefined;
     let hideSecrets: ((text: string) => string) | undefined;
+    // The model's estimates measured against its real counts: contexts below are in the estimates' units
+    const ratio = tokenRatioOf(replyModel.id);
+    const estimatedContext = asEstimated(replyModel.contextWindow, ratio);
 
     try {
       const config = configFor(provider.id);
       const full = messagesForModel(withCommandNotes(historyForModel(history, summary)), replyModel);
       const reserved = options.reservedTokensOf({ isPrivate, isIsolated, skills: skillNames, workspace }, replyModel);
+      // Room the history leaves for the folder's index before it is built; once it is, its real size counts instead
+      const indexReserve =
+        reserved - options.reservedTokensOf({ isPrivate, isIsolated, skills: skillNames }, replyModel);
       const showSteps = (steps: WorkspaceStep[]) => setWorkspaceProgress({ conversationId, steps });
       if (workspace) showSteps([{ kind: "changes", changes: null, done: false }]);
       const tools = await prepareReplyTools({
@@ -333,13 +377,18 @@ export function useReplyStream(options: Options) {
       hideSecrets = browsing?.hideSecrets;
       // They and the open page go with every request, so the history leaves room for them
       const toolsTokens = estimateTextTokens(
-        [code && codePrompt(code, !!workspace, !!workspace && runCommands), ...otherTools, openPage && openPageNote(openPage)]
+        [
+          code && codePrompt(code, !!workspace, !!workspace && runCommands),
+          ...otherTools,
+          openPage && openPageNote(openPage),
+          !isIsolated && tasksPrompt(marked.map((s) => s.name)),
+        ]
           .filter(Boolean)
           .join("\n\n"),
       );
       // Against the model's maximum, not the context loaded or set in Settings: Ollama reads past those (tested
       // with 0.40), but a model can't use text beyond the context it was built for, and cloud APIs reject it
-      const fit = fitToContext(full, replyModel.contextWindow, reserved + toolsTokens, !!summary);
+      const fit = fitToContext(full, estimatedContext, reserved + toolsTokens, !!summary);
       if (fit.kind === "too-large") throw new Error(tooLargeMessage(fit, replyModel.name));
       const sent = fit.kind === "trimmed" ? fit.messages : full;
       requestTokens = estimateTokens(sent) + reserved + toolsTokens;
@@ -350,8 +399,16 @@ export function useReplyStream(options: Options) {
           ? await untilStopped(guidesIn("", names, (path) => readGuideFile(workspace.path, path)), controller.signal)
           : [];
         // Ollama sizes the context it loads to this computer; known once the model is loaded
-        const loaded =
+        let loaded =
           provider.id === ollama.id ? await loadedContextWindow(config, replyModel.id, controller.signal) : undefined;
+        // Never loaded on this computer: loading it now, as the reply would anyway, tells the real context instead of
+        // assuming a cautious one that may leave no room to read the folder
+        const unknown = !config.contextLength && loadLoadedContexts()[replyModel.id] === undefined;
+        if (provider.id === ollama.id && loaded === undefined && unknown) {
+          await untilStopped(loadModel(config, replyModel.id, controller.signal), controller.signal).catch(() => {});
+          throwIfStopped(controller.signal);
+          loaded = await loadedContextWindow(config, replyModel.id, controller.signal);
+        }
         throwIfStopped(controller.signal);
         if (loaded && !config.contextLength) saveLoadedContext(replyModel.id, loaded);
         const context = workspaceContext(replyModel.contextWindow, {
@@ -377,8 +434,8 @@ export function useReplyStream(options: Options) {
             guides,
             guideNames: names,
             history,
-            contextWindow: context,
-            usedTokens: requestTokens,
+            contextWindow: asEstimated(context, ratio),
+            usedTokens: requestTokens - indexReserve,
             onSteps: showSteps,
             withVisuals,
             find,
@@ -386,6 +443,15 @@ export function useReplyStream(options: Options) {
           });
         if (!folder) setWorkspaceProgress(null);
       }
+      // So little room left that no read would fit: the model answers from the index and the user is told why and
+      // what to do, instead of a reply that keeps asking for reads that can't fit until it gives up
+      const noRoomToRead = !!folder && folder.budget < MIN_READ_BUDGET;
+      // Summarizing the conversation only helps when it is what fills the context, not the tools or the index. Said once
+      // the reply ends, under it: shown before, it looked like the reply had failed before the model even started.
+      const noRoomNotice =
+        noRoomToRead &&
+        i18n.t(estimateTokens(sent) >= MIN_READ_BUDGET * 2 ? "workspace.noRoomToReadCompact" : "workspace.noRoomToRead");
+      if (noRoomToRead) setWorkspaceProgress(null);
       // After the folder is ready, which may have waited for a few changed files to get their vectors
       if (provider.id === ollama.id) resumeMeaning = pauseMeaning?.();
       // With a folder the model may also run commands in it, and with or without one write programs; each runs once the
@@ -429,8 +495,105 @@ export function useReplyStream(options: Options) {
             transcripts: [...(reply.transcripts ?? []).filter((t) => t.id !== id), { at: answer.length, id }],
           })),
       });
+      // The work split into tasks, each a reply of its own with the same model and tools in a clean context. Not in
+      // an isolated conversation, which has none of those tools.
+      const userMessage = sent[sent.length - 1];
+      const taskSystem =
+        [folder?.taskPrompt, code && codePrompt(code, !!folder, allowCommands)].filter(Boolean).join("\n\n") || undefined;
+      const tasking =
+        isIsolated || userMessage?.role !== "user"
+          ? undefined
+          : taskTools({
+              skillNames: marked.map((s) => s.name),
+              needsConsent: provider.requiresApiKey,
+              contextWindow: estimatedContext,
+              signal: controller.signal,
+              at: () => answer.length,
+              write: (change) =>
+                updateReply(conversationId, (reply) => {
+                  const tasks = change(reply.tasks);
+                  return tasks ? { ...reply, tasks } : reply;
+                }),
+              work: async (task, hooks, signal, again) => {
+                const skill = marked.find((s) => s.name === task.skill);
+                const first = taskMessage(userMessage, task, skill ? skillForTask(skill, allowCommands || !!code) : null);
+                const message = again ? { ...first, content: `${first.content}\n\n${TASK_AGAIN_NOTE}` } : first;
+                const taskFolder = folder?.taskTools(
+                  (steps) => {
+                    const activity = activityOfSteps(steps);
+                    if (activity) hooks.onActivity(activity);
+                  },
+                  estimateTokens([message]) + estimateTextTokens(taskSystem ?? ""),
+                );
+                const taskCommands =
+                  allowCommands || code
+                    ? commandTools({
+                        conversationId,
+                        folder: folder && { root: folder.root, name: folder.name },
+                        allowCommands,
+                        code,
+                        offset: () => 0,
+                        update: hooks.onCommands,
+                        // A task's programs end with it: nothing is left running to write afterwards
+                        writeAfter: () => {},
+                        steps: taskFolder ?? NO_STEPS,
+                        signal,
+                        onNeedsYou: onCommandNeedsYou,
+                      })
+                    : undefined;
+                let report = "";
+                let reportKept = 0;
+                try {
+                  await replyWithSearch({
+                    chat: (messages, onChatToken, roundSignal) =>
+                      provider.chat(configForModel(config, replyModel), replyModel, {
+                        messages,
+                        system: taskSystem,
+                        onToken: (token) => {
+                          hooks.onStart();
+                          onChatToken(token);
+                        },
+                        signal: roundSignal,
+                        onThinking: () => hooks.onStart(),
+                      }),
+                    history: [message],
+                    expectsWork: true,
+                    canSearch: webSearch,
+                    forcedQuery: null,
+                    contextWindow: estimatedContext,
+                    signal,
+                    workspace: taskFolder,
+                    commands: taskCommands,
+                    onText: (text) => {
+                      report += text;
+                    },
+                    onClearText: () => {
+                      report = report.slice(0, reportKept);
+                    },
+                    onKeepText: () => {
+                      reportKept = report.length;
+                    },
+                    onProgress: (steps) => {
+                      const searching = steps.find((step) => step.phase !== "done");
+                      if (searching) hooks.onActivity({ kind: "search", query: searching.query });
+                    },
+                    onRecord: () => {},
+                  });
+                } finally {
+                  // Aborted first, so a program it left in the background stops instead of going on alone
+                  taskCommands?.close();
+                }
+                return cleanText(report);
+              },
+            });
       const toolsPrompt =
-        [folder?.prompt, folder && COMMIT_PROMPT, code && codePrompt(code, !!folder, allowCommands), ...otherTools]
+        [
+          folder?.prompt,
+          folder && COMMIT_PROMPT,
+          code && codePrompt(code, !!folder, allowCommands),
+          ...otherTools,
+          tasking && tasksPrompt(marked.map((s) => s.name)),
+        ]
           .filter(Boolean)
           .join("\n\n") || null;
       // A reply always follows the user's message
@@ -439,18 +602,26 @@ export function useReplyStream(options: Options) {
       const mentioned =
         folder && lastUser?.role === "user" ? mentionedPaths(lastUser.content, new Set(folder.modifiedOf.keys())) : [];
       const mentionedFiles =
-        folder && mentioned.length > 0 ? await untilStopped(folder.tools.preread(mentioned), controller.signal) : null;
+        folder && !noRoomToRead && mentioned.length > 0
+          ? await untilStopped(folder.tools.preread(mentioned), controller.signal)
+          : null;
       const { result } = await deliverByFrame(
         (onToken, discardPending) =>
           replyWithSearch({
-            chat: (messages, onChatToken, signal, quickStep) =>
-              provider.chat({ ...configForModel(config, replyModel), ...(quickStep && { reasoning: false }) }, replyModel, {
-                messages,
-                system: systemPrompt(userRules, marked, memories, toolsPrompt),
-                onToken: onChatToken,
-                signal,
-                onThinking: reasoning.onThinking,
-              }),
+            chat: async (messages, onChatToken, signal, quickStep) => {
+              const system = systemPrompt(userRules, marked, memories, toolsPrompt);
+              const used = await provider.chat(
+                { ...configForModel(config, replyModel), ...(quickStep && { reasoning: false }) },
+                replyModel,
+                { messages, system, onToken: onChatToken, signal, onThinking: reasoning.onThinking },
+              );
+              // What was estimated for this request against what the model counted
+              if (used?.inputTokens) {
+                const estimated = estimateTokens(messages) + estimateTextTokens(system ?? "");
+                recordTokens(replyModel.id, estimated, used.inputTokens);
+              }
+              return used;
+            },
             history: appendToLastUserMessage(
               withFolderNote(
                 // Isolated, not even a skill a message names gets read
@@ -462,6 +633,7 @@ export function useReplyStream(options: Options) {
                 mentionedFiles && mentionedFilesNote(mentionedFiles),
                 openPage && openPageNote(openPage),
                 folder && lastUser?.role === "user" && lastUser.writesGuide && WRITE_GUIDE_PROMPT,
+                noRoomToRead && (tasking ? NO_ROOM_TO_READ_BUT_TASKS : NO_ROOM_TO_READ),
               ]
                 .filter(Boolean)
                 .join("\n\n"),
@@ -484,18 +656,19 @@ export function useReplyStream(options: Options) {
                     return skillLoadedMessage(found, missing, canAskAnother, !!commands);
                   }
                 : undefined,
-            workspace: folder?.tools,
+            workspace: noRoomToRead ? undefined : folder?.tools,
             commands,
             browser: browsing,
             transcription: transcribing.hasAudio ? transcribing : undefined,
             tools: connected,
             screen: looking,
+            tasks: tasking,
             onKeepText: () => {
               kept = answer.length;
             },
             onWaiting: () => reasoning.stop(),
             forcedQuery: webSearch && lastUser?.role === "user" ? explicitSearchQuery(lastUser.content) : null,
-            contextWindow: replyModel.contextWindow,
+            contextWindow: estimatedContext,
             signal: controller.signal,
             onText: (text) => {
               reasoning.stop();
@@ -537,6 +710,10 @@ export function useReplyStream(options: Options) {
         if (provider.id === ollama.id && !config.contextLength && usage.contextWindow) {
           saveLoadedContext(replyModel.id, usage.contextWindow);
         }
+        // It just handled more than the limit it learned when it ran out of memory: memory was tighter then (another
+        // model loaded alongside, say), and holding it to that would leave a folder no room to be read
+        const learned = loadLearnedContexts()[replyModel.id];
+        if (isLocal && learned !== undefined && contextUsage.used > learned) forgetLearnedContext(replyModel.id);
         const stats = { outputTokens: usage.outputTokens, durationMs: Date.now() - startedAt };
         updateReply(conversationId, (reply) => ({ ...reply, usage: contextUsage, stats }));
       }
@@ -549,6 +726,8 @@ export function useReplyStream(options: Options) {
         setReply: (change) => updateReply(conversationId, change),
         onError: failIn(conversationId),
       });
+      // Tasks read with room of their own: then the folder was read after all
+      if (noRoomNotice && !tasking?.wasUsed()) failIn(conversationId)(noRoomNotice);
       if (received) onReplyCompleted?.();
       // What is handed on (for the title, a summary) without a password the model repeated, as the reply keeps it
       return received ? (hideSecrets?.(text) ?? text) : null;
@@ -558,7 +737,8 @@ export function useReplyStream(options: Options) {
         // Next time a folder reads less at once with this model, on this computer
         const failed = folder ? folder.baseTokens + folder.tools.consult().tokens : requestTokens;
         const known = loadLearnedContexts()[replyModel.id];
-        saveLearnedContext(replyModel.id, Math.min(known ?? Infinity, learnedLimit(failed)));
+        // Learned in real tokens, as Ollama counts them
+        saveLearnedContext(replyModel.id, Math.min(known ?? Infinity, learnedLimit(Math.floor(failed * ratio))));
         failIn(conversationId)(outOfMemoryMessage(replyModel.name, !!folder));
       } else {
         failIn(conversationId)(errorMessage(e));
