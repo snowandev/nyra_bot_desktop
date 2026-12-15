@@ -144,11 +144,6 @@ export function readWorkspaceRound(text: string) {
   return { requests, notes: preface ? [preface, ...notes] : notes, end, rest: text.slice(end).trim() };
 }
 
-// Text the model keeps writing after its last folder tag, as if it already had the results
-export function charsAfterLastWorkspaceTag(text: string) {
-  return text.length - readWorkspaceRound(text).end;
-}
-
 const RUN_TAG = tagPattern(RUN_REQUESTS);
 // Where a command or program request starts, to tell it apart from notes written before it
 export const RUN_TAG_START = new RegExp(`<nyra-(${requestNames(RUN_REQUESTS)})>`);
@@ -197,16 +192,17 @@ export function readRunRound(text: string) {
 }
 
 // Text written past the last command or program, never one still being written: a long program isn't an answer
-export function charsAfterLastRunTag(text: string) {
+// Where the last command request ends; null while another one is being written
+export function lastRunTagEnd(text: string) {
   const { end } = readRunRound(text);
-  return RUN_TAG_START.test(text.slice(end)) ? 0 : text.length - end;
+  return RUN_TAG_START.test(text.slice(end)) ? null : end;
 }
 
 const OUTPUT_TAG = tagPattern(["output", "outputSearch"]);
 // Where a read of a command's output starts
 const OUTPUT_TAG_START = new RegExp(`<nyra-(${requestNames(["output", "outputSearch"])})>`);
 
-export type OutputRead = { kind: "output" | "outputSearch"; value: string };
+type OutputRead = { kind: "output" | "outputSearch"; value: string };
 
 // Every read of commands' output the model asked for in one reply, in order, and where the last one ends
 export function readOutputRound(text: string) {
@@ -221,9 +217,10 @@ export function readOutputRound(text: string) {
 }
 
 // Text written past the last read, never one still being written
-export function charsAfterLastOutputTag(text: string) {
+// Where the last read of output ends; null while another one is being written
+export function lastOutputTagEnd(text: string) {
   const { end } = readOutputRound(text);
-  return OUTPUT_TAG_START.test(text.slice(end)) ? 0 : text.length - end;
+  return OUTPUT_TAG_START.test(text.slice(end)) ? null : end;
 }
 
 // Where the text that can be shown ends: a tag being written ("<nyra-ru") is held back until it is clear what it is

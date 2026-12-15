@@ -1,4 +1,5 @@
 import { i18n } from "@/shared/i18n/i18n";
+import { hexDigitsOf } from "@/shared/lib/color";
 import { fileSlug } from "@/shared/lib/format";
 import { tagAttributes } from "@/features/chat/reply/appTags";
 
@@ -70,17 +71,12 @@ export type PresentationSpec = {
 
 // A neutral look when the model leaves colors or fonts out: Nyra's violet as the accent, and a font every
 // system and Office has
-export const DEFAULT_LOOK: PresentationLook = {
+const DEFAULT_LOOK: PresentationLook = {
   dark: "1F2937",
   accent: "7C4DD8",
   background: "FFFFFF",
   headingsFont: "Arial",
   bodyFont: "Arial",
-};
-
-const hexOf = (value: string | undefined) => {
-  const hex = value?.trim().replace(/^#/, "") ?? "";
-  return /^[0-9a-f]{6}$/i.test(hex) ? hex.toUpperCase() : null;
 };
 
 // A font name as the model wrote it: letters of any script, digits, spaces and hyphens, nothing a file could misread
@@ -90,7 +86,7 @@ const fontOf = (value: string | undefined) => {
 };
 
 export function lookOf(colors: string | undefined, fonts: string | undefined): PresentationLook {
-  const [dark, accent, background] = (colors ?? "").split(/[,\s]+/).filter(Boolean).map(hexOf);
+  const [dark, accent, background] = (colors ?? "").split(/[,\s]+/).filter(Boolean).map(hexDigitsOf);
   const [headings, body] = (fonts ?? "").split(",").map(fontOf);
   return {
     dark: dark ?? DEFAULT_LOOK.dark,
@@ -102,6 +98,8 @@ export function lookOf(colors: string | undefined, fonts: string | undefined): P
 }
 
 // **bold** as bold runs; the other Markdown marks a slide has no use for (`code`, *italics*) as plain text
+export const textOf = (runs: TextRun[]) => runs.map((r) => r.text).join("");
+
 export function runsOf(text: string): TextRun[] {
   return text
     .split(/(\*\*[^*]+\*\*)/)

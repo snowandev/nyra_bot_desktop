@@ -13,6 +13,7 @@ const VERSION_FIELDS: Record<keyof ReplyVersion, true> = {
   reasoning: true,
   skillsUsed: true,
   memoriesSaved: true,
+  memoriesProposed: true,
   workspaceConsult: true,
   workspaceChanges: true,
   sheetVersions: true,

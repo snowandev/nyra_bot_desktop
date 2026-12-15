@@ -9,7 +9,7 @@ import type { ChangeAction } from "@/features/workspace/useWorkspaceChanges";
 import { preparingChanges } from "@/features/workspace/fileChanges";
 import { withoutMemoryTags } from "@/features/memory/memories";
 import type { ShareAction } from "@/features/share/share";
-import type { Attachment, CommitProposal, Message, ReplyStats } from "@/shared/types";
+import type { Attachment, CommitProposal, Message, ReplyStats, SavedMemory } from "@/shared/types";
 import { CitedSources } from "@/features/web/CitedSources";
 import { CopyButton } from "@/shared/ui/CopyButton";
 import { TasksCard } from "@/features/tasks/TasksCard";
@@ -17,8 +17,9 @@ import { copyMarkdown } from "@/features/markdown/markdownClipboard";
 import { ChangeProposals } from "@/features/workspace/ChangeProposals";
 import { CommitCard } from "@/features/projects/CommitCard";
 import { withoutCommitTag } from "@/features/projects/commits";
-import { SheetVersionCards } from "@/features/attachments/SheetVersionCards";
+import { FileVersionCards } from "@/features/attachments/FileVersionCards";
 import { MemoriesSavedNotice } from "@/features/memory/MemoriesSavedNotice";
+import { MemoriesProposed } from "@/features/memory/MemoriesProposed";
 import { WorkspaceConsultButton } from "@/features/workspace/WorkspaceConsultButton";
 import { PreparingChanges } from "@/features/workspace/PreparingChanges";
 import { BrowserCard } from "@/features/browser/BrowserCard";
@@ -64,7 +65,7 @@ type Props = {
   sentTo?: string;
   // For a reply: the skill the user chose with "/" for the message it answers
   chosenSkill?: string;
-  // For a reply that used the browser: the conversation whose browser its card follows
+  // For a reply that used the browser or proposed memories: the conversation they belong to
   conversationId?: string;
   // Stable like onEditMessage: opens a skill in Settings
   onOpenSkill?: (name: string) => void;
@@ -76,14 +77,16 @@ type Props = {
   // Stable like onEditMessage: what the user does with the changes a reply proposed
   onChangeAction?: (index: number, id: string, action: ChangeAction) => void;
   // Versions of attached spreadsheets a reply made: reviewing and saving them (stable)
-  onViewSheetVersion?: (id: string) => void;
-  onSaveSheetVersion?: (id: string) => void;
+  onViewFileVersion?: (id: string) => void;
+  onSaveFileVersion?: (id: string) => void;
   // Only for a reply that made versions, so the others keep their memoization
-  openSheetVersionId?: string;
+  openFileVersionId?: string;
   onApplyAllChanges?: (index: number) => void;
   onDiscardAllChanges?: (index: number) => void;
   // Stable like onEditMessage: the user made, discarded or recovered the commit a reply proposed
   onUpdateCommit?: (index: number, proposal: CommitProposal) => void;
+  // Stable too: the user saved (saved) or discarded (null) a memory the reply only proposed
+  onResolveMemory?: (index: number, fact: string, saved: SavedMemory | null) => void;
   // The folder a proposed commit is made in; the conversation's connected folder
   commitRoot?: string;
   // Only for a reply with proposed changes, so the others keep their memoization
@@ -108,7 +111,8 @@ export const MessageItem = memo(function MessageItem(props: Props) {
   const { t } = useTranslation();
   const consult = message.workspaceConsult;
   const { onChangeAction, onApplyAllChanges, onDiscardAllChanges, changeStatus } = props;
-  const { onViewSheetVersion, onSaveSheetVersion, openSheetVersionId, onUpdateCommit, commitRoot } = props;
+  const { onViewFileVersion, onSaveFileVersion, openFileVersionId, onUpdateCommit, commitRoot } = props;
+  const { onResolveMemory } = props;
   // While it arrives, the change and commit tags are hidden and the changed files show as being prepared
   const writing = isWriting ? preparingChanges(withoutCommitTag(withoutMemoryTags(message.content))) : null;
   const [areSourcesOpen, setAreSourcesOpen] = useState(false);
@@ -240,16 +244,23 @@ export const MessageItem = memo(function MessageItem(props: Props) {
             onUpdate={(proposal) => onUpdateCommit(index, proposal)}
           />
         )}
-        {message.sheetVersions && message.sheetVersions.length > 0 && !isWriting && onViewSheetVersion && (
-          <SheetVersionCards
+        {message.sheetVersions && message.sheetVersions.length > 0 && !isWriting && onViewFileVersion && (
+          <FileVersionCards
             versions={message.sheetVersions}
-            onView={onViewSheetVersion}
-            onSave={(id) => onSaveSheetVersion?.(id)}
-            openId={openSheetVersionId}
+            onView={onViewFileVersion}
+            onSave={(id) => onSaveFileVersion?.(id)}
+            openId={openFileVersionId}
           />
         )}
         {message.memoriesSaved && message.memoriesSaved.length > 0 && !isWriting && (
           <MemoriesSavedNotice saved={message.memoriesSaved} onOpenMemories={onOpenMemories} />
+        )}
+        {message.memoriesProposed && message.memoriesProposed.length > 0 && !isWriting && onResolveMemory && conversationId && (
+          <MemoriesProposed
+            facts={message.memoriesProposed}
+            conversationId={conversationId}
+            onResolve={(fact, saved) => onResolveMemory(index, fact, saved)}
+          />
         )}
         <div className="message-actions">
           {onSelectVersion && !!message.otherVersions?.length && (

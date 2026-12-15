@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 
-use crate::ooxml::attribute;
+use crate::ooxml::{attribute, relationship_attribute};
 
 /// The theme's color slots, as PowerPoint names them in its color menus
 const SLOTS: [(&str, &str); 11] = [
@@ -154,23 +154,6 @@ fn trim_number(value: f64) -> String {
     } else {
         format!("{rounded}")
     }
-}
-
-/// An attribute in the relationships namespace ("r:embed"), whatever prefix the file gives it
-fn relationship_attribute(element: &BytesStart, local: &str) -> Option<String> {
-    element
-        .attributes()
-        .with_checks(false)
-        .flatten()
-        .find(|a| {
-            let key: &str = a.key.as_ref();
-            key.contains(':') && crate::ooxml::local(key) == local
-        })
-        .and_then(|a| {
-            a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
-                .ok()
-                .map(|v| v.into_owned())
-        })
 }
 
 fn number(element: &BytesStart, name: &str) -> Option<i64> {

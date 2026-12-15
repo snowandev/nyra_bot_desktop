@@ -146,7 +146,7 @@ const PRESSES = ["double", "right"] as const;
 const DIRECTIONS = { up: [-1, false], down: [1, false], left: [-1, true], right: [1, true] } as const;
 
 // What the model asked to do, read by its shape: "what | note | double", "what | down 5", the text, the keys
-export type AskedAction =
+type AskedAction =
   | { kind: "click"; what: string; note: string; press: "left" | "right" | "double" }
   | { kind: "scroll"; what: string; lines: number; horizontal: boolean }
   | { kind: "type"; what?: string; text: string; enter: boolean }

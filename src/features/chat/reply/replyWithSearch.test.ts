@@ -293,6 +293,13 @@ describe("replyWithSearch", () => {
     }
   });
 
+  it("says when the reply read text the user didn't write, so a memory it asks for is only proposed", async () => {
+    expect((await run(["Python es un lenguaje."]).reply).readOutside).toBe(false);
+    expect((await run(["<nyra-search>python 3.14</nyra-search>", "Salió [1]."]).reply).readOutside).toBe(true);
+    expect((await run(["Respuesta [1]."], { forcedQuery: "qué es python" }).reply).readOutside).toBe(true);
+    expect((await folderRun(["<nyra-grep>useChat</nyra-grep>", "Está en App.tsx."]).reply).readOutside).toBe(true);
+  });
+
   it("searches first when the user asked explicitly", async () => {
     const r = run(["Respuesta [1]."], { forcedQuery: "qué es python" });
     await r.reply;

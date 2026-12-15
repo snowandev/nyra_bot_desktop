@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(super) const SCHEMA_VERSION: i64 = 17;
+pub(super) const SCHEMA_VERSION: i64 = 19;
 
 /// Each step runs once; PRAGMA user_version records how many already ran.
 pub(super) fn migrate(connection: &Connection) -> Result<(), String> {
@@ -48,6 +48,10 @@ pub(super) fn migrate(connection: &Connection) -> Result<(), String> {
                      PRIMARY KEY (conversation_id, id)
                  );",
             )
+            .map_err(to_message)?;
+        // Moving them out fills the listing columns, so a database this old gets them here rather than in step 19
+        transaction
+            .execute_batch(attachments::LISTING_SCHEMA)
             .map_err(to_message)?;
         move_existing_attachments_out(&transaction)?;
     }
@@ -121,6 +125,24 @@ pub(super) fn migrate(connection: &Connection) -> Result<(), String> {
             .execute_batch(command_outputs::SCHEMA)
             .map_err(to_message)?;
         move_existing_outputs_out(&transaction)?;
+    }
+    if version < 18 {
+        transaction
+            .execute_batch(folders::COLOR_SCHEMA)
+            .map_err(to_message)?;
+    }
+    // What a folder's home lists, in columns, so it never takes apart every conversation and attachment
+    if version < 19 {
+        if version >= 3 {
+            transaction
+                .execute_batch(attachments::LISTING_SCHEMA)
+                .map_err(to_message)?;
+            attachments::list_existing(&transaction).map_err(to_message)?;
+        }
+        transaction
+            .execute_batch(folders::LAST_MESSAGE_SCHEMA)
+            .map_err(to_message)?;
+        folders::list_existing(&transaction).map_err(to_message)?;
     }
     transaction
         .execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))

@@ -373,7 +373,25 @@
       "keeps_other": "Its {{count, number}} conversations <strong>aren't deleted</strong>: they go back to \"Chats\".",
       "nameRequired": "Type a name for the folder.",
       "nameTooLong": "{{max}} characters at most: {{extra}} too many.",
-      "nameTaken": "There's already a folder called \"{{name}}\"."
+      "nameTaken": "There's already a folder called \"{{name}}\".",
+      "color": "Color",
+      "colors": {
+        "violet": "Violet",
+        "blue": "Blue",
+        "green": "Green",
+        "amber": "Amber",
+        "coral": "Coral",
+        "pink": "Pink"
+      },
+      "fold": "Fold “{{name}}”",
+      "unfold": "Unfold “{{name}}”",
+      "openHome": "Open the home of “{{name}}”",
+      "home": "Home",
+      "seeAll_one": "See it in the home",
+      "seeAll_other": "See all {{count, number}} in the home",
+      "ownColor": "Another color…",
+      "hexLabel": "Color code",
+      "useColor": "Use this color"
     },
     "hit": {
       "matches": "{{count, number}} matches"
@@ -429,6 +447,52 @@
       "foldWithShortcut": "Fold the sidebar ({{shortcut}})",
       "unfold": "Unfold the sidebar",
       "unfoldWithShortcut": "Unfold the sidebar ({{shortcut}})"
+    },
+    "folderHome": {
+      "count_one": "{{count, number}} conversation",
+      "count_other": "{{count, number}} conversations",
+      "placeholder": "Start a new conversation in this folder",
+      "conversations": "Conversations",
+      "none": "No conversations",
+      "latest": "The latest, {{when}}",
+      "justCreated": "Just created",
+      "fileCount_one": "{{count, number}} file",
+      "fileCount_other": "{{count, number}} files",
+      "tab": "Folder",
+      "busy": "Nyra is answering in “{{title}}”. You can write here when it finishes.",
+      "seeIt": "See that conversation",
+      "placeholderFirst": "Write your first question for this folder",
+      "savedIn": "It will be saved in",
+      "emptyTitle": "“{{name}}” starts here",
+      "emptyText": "Write your first question above. Every conversation you start here stays in this folder, along with what you attach.",
+      "ideasLabel": "Ideas to start",
+      "ideas": {
+        "about": "Here's what this folder is about and what I want to achieve:",
+        "summary": "I'm attaching a document. Summarize what matters in it.",
+        "questions": "Make me a list of questions to start researching this topic."
+      },
+      "files": "Files",
+      "filesFrom": "The ones you attached in its conversations.",
+      "noFiles": "When you attach a PDF, a spreadsheet, a presentation or an audio in a conversation of this folder, it will show up here.",
+      "fileFrom": "{{type}} · from “{{title}}”",
+      "moreFiles_one": "and {{count, number}} more",
+      "moreFiles_other": "and {{count, number}} more",
+      "searchLabel": "Search by title in this folder",
+      "search": "Search the folder",
+      "groups": {
+        "week": "This week",
+        "month": "This month",
+        "earlier": "Earlier"
+      },
+      "answering": "Answering",
+      "noMatches": "No title in this folder has “{{query}}”.",
+      "earlier_one": "See the earlier one",
+      "earlier_other": "See the {{count, number}} earlier ones",
+      "you": "You",
+      "wroteDocument": "Wrote “{{title}}”",
+      "openFile": "Open {{name}}",
+      "fileGone": "{{name}} is no longer in its conversation.",
+      "inConversation": "See it in the conversation"
     }
   },
   "dictation": {
@@ -1249,8 +1313,9 @@
       "count_one": "{{count, number}} command needs your permission",
       "count_other": "{{count, number}} commands need your permission",
       "review": "Review",
-      "approveAll": "Approve all",
-      "reviewByHand": "review this one yourself, just in case",
+      "approveAll": "Approve read-only ones",
+      "onlyReading": "Only commands that read without changing anything are approved here. The rest, from their own card.",
+      "fromItsCard": "from its card",
       "approve_one": "Approve {{count, number}}",
       "approve_other": "Approve {{count, number}}",
       "cancel": "Cancel"
@@ -2581,6 +2646,15 @@
     }
   },
   "memory": {
+    "proposed": {
+      "title_one": "Save this memory?",
+      "title_other": "Save these memories?",
+      "why": "Nyra wants to remember this, but it read content from outside the conversation in this reply. If you save it, Nyra will keep it in mind in all your conversations.",
+      "save": "Save",
+      "saving": "Saving…",
+      "discard": "Discard",
+      "saveFailed": "Couldn't save the memory: {{error}}"
+    },
     "saved": {
       "open": "See in Memory",
       "deleted": "deleted",

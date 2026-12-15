@@ -4,9 +4,10 @@ import { errorMessage } from "@/shared/lib/errors";
 import { loadPreferences } from "@/shared/storage/settings";
 import type { Attachment } from "@/shared/types";
 import { discardMeetingRecording, onMeetingEnded, startMeetingRecording, stopMeetingRecording } from "./meetingStorage";
+import { createListeners } from "@/shared/lib/listeners";
 
 // systemError: only the microphone is recorded, and why
-export type MeetingState =
+type MeetingState =
   | { phase: "idle"; error: string | null }
   | { phase: "starting" }
   | { phase: "recording"; startedAt: number; systemError: string | null }
@@ -17,18 +18,15 @@ let state: MeetingState = { phase: "idle", error: null };
 // A recording that ended by itself, for the box on screen to attach
 let endedByItself: Attachment | null = null;
 let listensForTheEnd = false;
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 function enter(next: MeetingState) {
   state = next;
-  listeners.forEach((listener) => listener());
+  listeners.notify();
 }
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return listeners.subscribe(listener);
 }
 
 const read = () => state;

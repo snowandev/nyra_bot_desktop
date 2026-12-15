@@ -1,21 +1,8 @@
-import type { PresentationLook, Slide, SlideBlock } from "./presentations";
+import { contrast } from "@/shared/lib/color";
+import { textOf, type PresentationLook, type Slide, type SlideBlock } from "./presentations";
 
 // What the chat's thumbnails and the .pptx share: which color each text takes and how big the body text is, so the
 // preview looks like the file
-
-// sRGB luminance of a hex color, 0 (black) to 1 (white)
-function luminance(hex: string) {
-  const channel = (i: number) => {
-    const value = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
-}
-
-export function contrast(a: string, b: string) {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (light + 0.05) / (dark + 0.05);
-}
 
 // The color asked for when it reads on that background; else black or white, whichever reads better
 export function readable(color: string, background: string) {
@@ -38,8 +25,8 @@ export function colorsOf(slide: Slide, look: PresentationLook) {
 export function bodyLines(blocks: SlideBlock[], charsPerLine: number) {
   const wrapped = (text: string) => Math.max(1, Math.ceil(text.length / charsPerLine));
   return blocks.reduce((sum, block) => {
-    if (block.kind === "bullets") return sum + block.items.reduce((n, item) => n + wrapped(item.runs.map((r) => r.text).join("")), 0);
-    if (block.kind === "paragraph") return sum + wrapped(block.runs.map((r) => r.text).join(""));
+    if (block.kind === "bullets") return sum + block.items.reduce((n, item) => n + wrapped(textOf(item.runs)), 0);
+    if (block.kind === "paragraph") return sum + wrapped(textOf(block.runs));
     return sum;
   }, 0);
 }

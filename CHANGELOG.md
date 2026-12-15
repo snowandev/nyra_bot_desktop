@@ -2,6 +2,21 @@
 
 What changes in each version of Nyra Bot. The same notes in Spanish are in [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## 0.9.9 · 2026-12-15
+
+### New
+- Each folder has its own home. From there you start conversations that stay in the folder, see the ones it already has by date with their last line, search by title and open the files you attached in them.
+- Pick a color for each folder, one of Nyra's six or any other with the picker. It shows in the sidebar, on its home and in its conversations.
+
+### Improvements
+- If Nyra wants to remember something after reading content from outside the conversation, like a web page or a file, it now asks you before saving it.
+- When you approve several commands at once, only the ones that read without changing anything are approved, and only the ones you saw in the list. The rest are approved from their own card.
+- The sensitive data notice finds more passwords and keys, including ones in comments or inside a web address.
+- Nyra uses less memory after you open many conversations, and a folder's home loads faster.
+
+### Fixes
+- A presentation or spreadsheet crafted to cause trouble can no longer fill up memory when it's opened.
+
 ## 0.9.8 · 2026-12-02
 
 ### New

@@ -22,7 +22,7 @@ use crate::i18n::t;
 use crate::presentation::{self, is_presentation};
 use crate::spreadsheet::{self, is_spreadsheet};
 use crate::storage::{now_millis, Database};
-use crate::util::{plain_key, plain_path, real_path, to_message};
+use crate::util::{extension_of, plain_key, plain_path, real_path, to_message};
 
 // The folder a saved conversation works in. The index on it lets the folders in use be listed without reading every
 // conversation; a query uses it only when it writes the same expression.
@@ -250,12 +250,6 @@ pub(crate) fn is_secret(path: &str) -> bool {
 
 pub(crate) fn is_pdf(path: &str) -> bool {
     path.to_lowercase().ends_with(".pdf")
-}
-
-fn extension_of(path: &str) -> String {
-    path.rsplit_once('.')
-        .map(|(_, ext)| ext.to_lowercase())
-        .unwrap_or_default()
 }
 
 pub(crate) fn is_image(path: &str) -> bool {

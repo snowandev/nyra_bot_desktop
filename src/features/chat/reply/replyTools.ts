@@ -2,7 +2,7 @@ import { markAccent } from "@/shared/lib/theme";
 import { loadPreferences } from "@/shared/storage/settings";
 import type { Attachment, Message, Model, ProviderConfig, WorkspaceFolder } from "@/shared/types";
 import type { Provider } from "@/providers/types";
-import { hasAttachedWorkbooks, SHEET_ATTACHMENTS_PROMPT } from "@/features/attachments/sheetVersions";
+import { hasAttachedWorkbooks, SHEET_ATTACHMENTS_PROMPT } from "@/features/attachments/fileVersions";
 import { hasAttachedPresentations, SLIDES_PROMPT } from "@/features/presentations/slideVersions";
 import { codeSetup } from "@/features/terminal/codeSetup";
 import { ESCALATE_PROMPT } from "@/features/models/modelRouting";

@@ -19,6 +19,8 @@ type Props = {
   items: ActionMenuItem[];
   // A class of the place it is in, next to the menu's own
   className?: string;
+  // Choices that aren't actions, above them (a folder's colors); close is for when one is chosen
+  top?: (close: () => void) => ReactNode;
 };
 
 const ITEMS = "[role^='menuitem'], .conversation-menu-back";
@@ -44,7 +46,7 @@ export function moveMenuFocus(e: KeyboardEvent<HTMLElement>) {
 
 // The "⋯" of a row (a folder, a project, a file): a button that opens its actions next to it, fixed so a scrolling
 // list doesn't clip it. It opens with the focus on its first action and the arrows move through the rest.
-export function ActionMenu({ label, items, className = "" }: Props) {
+export function ActionMenu({ label, items, className = "", top }: Props) {
   const { isOpen, rootRef, triggerRef, position, toggle, close } = useAnchoredMenu();
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -74,6 +76,7 @@ export function ActionMenu({ label, items, className = "" }: Props) {
           style={position}
           onKeyDown={moveMenuFocus}
         >
+          {top?.(close)}
           {items.map(({ icon: Icon, label: text, onSelect, shortcut, danger, separated }, i) => (
             <div key={i} role="none" className="action-menu-entry">
               {separated && <hr className="conversation-menu-separator" />}

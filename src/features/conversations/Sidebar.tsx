@@ -28,6 +28,8 @@ export function Sidebar(props: Props) {
   const onRenameFolder = useStableCallback(props.onRenameFolder);
   const onDeleteFolder = useStableCallback(props.onDeleteFolder);
   const onMoveConversation = useStableCallback(props.onMoveConversation);
+  const onOpenFolder = useStableCallback(props.onOpenFolder);
+  const onSetFolderColor = useStableCallback(props.onSetFolderColor);
   return (
     <SidebarShell onOpenSettings={onOpenSettings} onOpenModels={onOpenModels} onFold={onFold}>
       {spaceSwitch}
@@ -44,6 +46,8 @@ export function Sidebar(props: Props) {
         onRenameFolder={onRenameFolder}
         onDeleteFolder={onDeleteFolder}
         onMoveConversation={onMoveConversation}
+        onOpenFolder={onOpenFolder}
+        onSetFolderColor={onSetFolderColor}
       />
     </SidebarShell>
   );

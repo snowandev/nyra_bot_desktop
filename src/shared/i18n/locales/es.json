@@ -382,7 +382,26 @@
       "nameRequired": "Escribe un nombre para la carpeta.",
       "nameTooLong": "Máximo {{max}} caracteres: sobran {{extra}}.",
       "nameTaken": "Ya existe una carpeta llamada «{{name}}».",
-      "keeps_many": "Sus {{count, number}} conversaciones <strong>no se borran</strong>: volverán a «Chats»."
+      "keeps_many": "Sus {{count, number}} conversaciones <strong>no se borran</strong>: volverán a «Chats».",
+      "color": "Color",
+      "colors": {
+        "violet": "Violeta",
+        "blue": "Azul",
+        "green": "Verde",
+        "amber": "Ámbar",
+        "coral": "Coral",
+        "pink": "Rosa"
+      },
+      "fold": "Plegar «{{name}}»",
+      "unfold": "Desplegar «{{name}}»",
+      "openHome": "Abrir el inicio de «{{name}}»",
+      "home": "Inicio",
+      "seeAll_one": "Verla en el inicio",
+      "seeAll_other": "Ver las {{count, number}} en el inicio",
+      "seeAll_many": "Ver las {{count, number}} en el inicio",
+      "ownColor": "Otro color…",
+      "hexLabel": "Código del color",
+      "useColor": "Usar este color"
     },
     "hit": {
       "matches": "{{count, number}} coincidencias"
@@ -447,6 +466,56 @@
       "foldWithShortcut": "Plegar la barra lateral ({{shortcut}})",
       "unfold": "Desplegar la barra lateral",
       "unfoldWithShortcut": "Desplegar la barra lateral ({{shortcut}})"
+    },
+    "folderHome": {
+      "count_one": "{{count, number}} conversación",
+      "count_many": "{{count, number}} conversaciones",
+      "count_other": "{{count, number}} conversaciones",
+      "placeholder": "Empieza una conversación nueva en esta carpeta",
+      "conversations": "Conversaciones",
+      "none": "Sin conversaciones",
+      "latest": "La última, {{when}}",
+      "justCreated": "Recién creada",
+      "fileCount_one": "{{count, number}} archivo",
+      "fileCount_other": "{{count, number}} archivos",
+      "fileCount_many": "{{count, number}} archivos",
+      "tab": "Carpeta",
+      "busy": "Nyra está respondiendo en «{{title}}». Podrás escribir aquí cuando termine.",
+      "seeIt": "Ver esa conversación",
+      "placeholderFirst": "Escribe tu primera pregunta para esta carpeta",
+      "savedIn": "Se guardará en",
+      "emptyTitle": "Aquí empieza «{{name}}»",
+      "emptyText": "Escribe arriba tu primera pregunta. Cada conversación que empieces aquí se queda en esta carpeta, junto con lo que adjuntes.",
+      "ideasLabel": "Ideas para empezar",
+      "ideas": {
+        "about": "Te cuento de qué trata esta carpeta y qué quiero conseguir:",
+        "summary": "Te adjunto un documento. Hazme un resumen de lo importante.",
+        "questions": "Hazme una lista de preguntas para empezar a investigar este tema."
+      },
+      "files": "Archivos",
+      "filesFrom": "Los que adjuntaste en sus conversaciones.",
+      "noFiles": "Cuando adjuntes un PDF, una planilla, una presentación o un audio en una conversación de esta carpeta, aparecerá aquí.",
+      "fileFrom": "{{type}} · de «{{title}}»",
+      "moreFiles_one": "y {{count, number}} más",
+      "moreFiles_other": "y {{count, number}} más",
+      "moreFiles_many": "y {{count, number}} más",
+      "searchLabel": "Buscar por título en esta carpeta",
+      "search": "Buscar en la carpeta",
+      "groups": {
+        "week": "Esta semana",
+        "month": "Este mes",
+        "earlier": "Antes"
+      },
+      "answering": "Respondiendo",
+      "noMatches": "Ningún título de esta carpeta tiene «{{query}}».",
+      "earlier_one": "Ver la anterior",
+      "earlier_other": "Ver las {{count, number}} anteriores",
+      "earlier_many": "Ver las {{count, number}} anteriores",
+      "you": "Tú",
+      "wroteDocument": "Escribió «{{title}}»",
+      "openFile": "Abrir {{name}}",
+      "fileGone": "{{name}} ya no está en su conversación.",
+      "inConversation": "Ver en la conversación"
     }
   },
   "dictation": {
@@ -1288,8 +1357,9 @@
       "count_many": "{{count, number}} comandos esperan tu permiso",
       "count_other": "{{count, number}} comandos esperan tu permiso",
       "review": "Revisar",
-      "approveAll": "Aprobar todos",
-      "reviewByHand": "revísalo tú, por si acaso",
+      "approveAll": "Aprobar los de lectura",
+      "onlyReading": "Aquí solo se aprueban los comandos que leen sin cambiar nada. Los demás, desde su tarjeta.",
+      "fromItsCard": "desde su tarjeta",
       "approve_one": "Aprobar {{count, number}}",
       "approve_many": "Aprobar {{count, number}}",
       "approve_other": "Aprobar {{count, number}}",
@@ -2678,6 +2748,16 @@
     }
   },
   "memory": {
+    "proposed": {
+      "title_one": "¿Guardar este recuerdo?",
+      "title_many": "¿Guardar estos recuerdos?",
+      "title_other": "¿Guardar estos recuerdos?",
+      "why": "Nyra quiere recordar esto, pero en esta respuesta leyó contenido de fuera de la conversación. Si lo guardas, lo tendrá en cuenta en todas tus conversaciones.",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "discard": "Descartar",
+      "saveFailed": "No se pudo guardar el recuerdo: {{error}}"
+    },
     "saved": {
       "open": "Ver en Memoria",
       "deleted": "borrado",

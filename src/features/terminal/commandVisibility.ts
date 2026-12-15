@@ -1,20 +1,20 @@
 import { type RefObject, useEffect, useSyncExternalStore } from "react";
+import { createListeners } from "@/shared/lib/listeners";
 
 // Which command cards are on screen, so the composer can say when the one waiting has scrolled out of view
 
 const hidden = new Set<string>();
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 function setVisible(id: string, visible: boolean) {
   if (visible === !hidden.has(id)) return;
   if (visible) hidden.delete(id);
   else hidden.add(id);
-  listeners.forEach((listener) => listener());
+  listeners.notify();
 }
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return listeners.subscribe(listener);
 }
 
 // The card tells whether enough of it is on screen

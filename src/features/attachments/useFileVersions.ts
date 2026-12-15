@@ -2,13 +2,13 @@ import { useMemo, useState } from "react";
 import { i18n } from "@/shared/i18n/i18n";
 import { base64ToBytes } from "@/shared/lib/base64";
 import { errorMessage } from "@/shared/lib/errors";
-import type { Attachment, Message, SheetVersion } from "@/shared/types";
-import { versionFileName, versionNumberOf } from "./sheetVersions";
-import { savePresentation } from "@/features/presentations/presentationStorage";
+import type { Attachment, Message, FileVersion } from "@/shared/types";
+import { versionFileName, versionNumberOf } from "./fileVersions";
+import { savePresentation } from "./presentationStorage";
 import { saveSpreadsheet } from "./spreadsheetStorage";
 
 // The versions of attached spreadsheets and presentations in a conversation: which one is open in the review, and saving any of them
-export function useSheetVersions(messages: Message[]) {
+export function useFileVersions(messages: Message[]) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const files = useMemo(
@@ -44,4 +44,4 @@ export function useSheetVersions(messages: Message[]) {
   };
 }
 
-export type OpenSheetVersion = { version: SheetVersion; file?: Attachment; base?: Attachment };
+export type OpenFileVersion = { version: FileVersion; file?: Attachment; base?: Attachment };

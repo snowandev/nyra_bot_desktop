@@ -70,13 +70,13 @@ export function formatRemaining(seconds: number) {
   return i18n.t("format.remainingHours", { value: oneDecimal(seconds / 3600) });
 }
 
-// A share as a percentage; something small but not nothing reads "<1 %" rather than a misleading "0 %"
 // 32 768 tokens read as 32K, as models are usually named; 200 000 as 200K and 1 048 576 as 1M
 export function contextSize(tokens: number) {
   if (tokens >= 1_000_000) return `${Math.round(tokens / 100_000) / 10}M`;
   return `${tokens % 1024 === 0 ? tokens / 1024 : Math.round(tokens / 1000)}K`;
 }
 
+// A share as a percentage; something small but not nothing reads "<1 %" rather than a misleading "0 %"
 export function formatShare(fraction: number) {
   const percent = Math.round(fraction * 100);
   return percent === 0 && fraction > 0 ? "<1 %" : `${percent} %`;

@@ -23,6 +23,27 @@ const SAVE_RETRY_MS = 5000;
 // while a reply waits (a command to approve) never loses the conversation, the user's message included
 const STREAMING_SAVE_MS = 5000;
 
+// Conversations opened before these many others give their messages back to the disk: browsing many with big files
+// would otherwise keep every image, PDF page and presentation in memory until Nyra closes
+const KEPT_LOADED = 5;
+
+// Something in it may still change on its own: a command running or waiting for the user, a tool, a task
+const isSettled = (messages: Conversation["messages"]) =>
+  messages.every(
+    (m) =>
+      !m.commands?.some((r) => ["queued", "pending", "running", "asking"].includes(r.state)) &&
+      !m.toolCalls?.some((c) => c.state === "asking" || c.state === "running") &&
+      !(m.tasks && (m.tasks.state === "proposed" || m.tasks.state === "running")),
+  );
+
+const sameAsSaved = (saved: Saved | undefined, c: Conversation) =>
+  saved?.messages === c.messages &&
+  saved.summary === c.summary &&
+  saved.skills === c.skills &&
+  saved.workspace === c.workspace &&
+  saved.taskSkill === c.taskSkill &&
+  saved.modelChoice === c.modelChoice;
+
 const workspacePathsOf = (conversations: Conversation[]) =>
   new Set(conversations.flatMap((c) => (c.workspace ? [c.workspace.path] : [])));
 
@@ -36,6 +57,7 @@ export function useConversationStorage(
   conversations: Conversation[],
   setConversations: Dispatch<SetStateAction<Conversation[]>>,
   streamingId: string | null,
+  activeId: string | null,
   // Folders let go because no conversation uses them any more. Only the window that manages folders passes it: the
   // quick chat bar doesn't see the main window's unsaved conversations, so it must never let a folder go.
   onWorkspacesReleased?: (paths: string[]) => void,
@@ -49,6 +71,10 @@ export function useConversationStorage(
   const loaded = useRef(new Set<string>());
   const loading = useRef(new Set<string>());
   const saved = useRef(new Map<string, Saved>());
+  // What is on disk for sure: the last save that finished, or what was loaded
+  const written = useRef(new Map<string, Saved>());
+  // Most recently opened first
+  const recent = useRef<string[]>([]);
   // Attachments of each conversation already on disk, so saves only send their id
   const storedAttachments = useRef(new Map<string, Set<string>>());
   // The same for the outputs of commands
@@ -97,6 +123,7 @@ export function useConversationStorage(
       changed.forEach((id) => {
         loaded.current.delete(id);
         saved.current.delete(id);
+        written.current.delete(id);
         storedAttachments.current.delete(id);
         storedOutputs.current.delete(id);
       });
@@ -115,6 +142,7 @@ export function useConversationStorage(
       // Nothing on disk: the conversation only exists in memory and must stay unsaved
       if (!data) return;
       saved.current.set(id, data);
+      written.current.set(id, data);
       storedAttachments.current.set(id, attachmentIdsOf(data.messages));
       storedOutputs.current.set(id, outputIdsOf(data.messages));
       loaded.current.add(id);
@@ -156,6 +184,7 @@ export function useConversationStorage(
   function forget(id: string) {
     loaded.current.delete(id);
     saved.current.delete(id);
+    written.current.delete(id);
     storedAttachments.current.delete(id);
     storedOutputs.current.delete(id);
     afterPendingSave(id, () => deleteStoredConversation(id));
@@ -182,6 +211,7 @@ export function useConversationStorage(
   async function forgetAll() {
     loaded.current.clear();
     saved.current.clear();
+    written.current.clear();
     storedAttachments.current.clear();
     storedOutputs.current.clear();
     await Promise.all(saveQueue.current.values());
@@ -224,14 +254,7 @@ export function useConversationStorage(
         }
       }
       const last = saved.current.get(id);
-      const unchanged =
-        last?.messages === messages &&
-        last.summary === summary &&
-        last.skills === skills &&
-        last.workspace === workspace &&
-        last.taskSkill === taskSkill &&
-        last.modelChoice === modelChoice;
-      if (unchanged) continue;
+      if (sameAsSaved(last, conversation)) continue;
 
       const snapshot = { messages, summary, skills, workspace, taskSkill, modelChoice };
       saved.current.set(id, snapshot);
@@ -245,6 +268,7 @@ export function useConversationStorage(
         // A branch starts in its original's folder, and a new conversation can be moved before it is saved
         if (conversation.folderId) await setConversationFolder(id, conversation.folderId);
         // Only after the save succeeded; if it failed, the next one sends the content again
+        written.current.set(id, snapshot);
         storedAttachments.current.set(id, attachmentIdsOf(messages));
         storedOutputs.current.set(id, outputIdsOf(messages));
         if (failedSaves.current.delete(id) && failedSaves.current.size === 0) setStorageError(null);
@@ -260,6 +284,31 @@ export function useConversationStorage(
       saveQueue.current.set(id, previous.then(save).catch(retryLater));
     }
   }, [conversations, streamingId, retries]);
+
+  // Messages of conversations not opened for a while go back to being read from disk when opened again. Only those
+  // fully on disk and with nothing still running, so nothing is lost and nothing writes into an emptied one.
+  useEffect(() => {
+    if (activeId) recent.current = [activeId, ...recent.current.filter((id) => id !== activeId)].slice(0, KEPT_LOADED);
+    const released = conversations.filter(
+      (c) =>
+        loaded.current.has(c.id) &&
+        c.id !== activeId &&
+        c.id !== streamingId &&
+        !recent.current.includes(c.id) &&
+        sameAsSaved(written.current.get(c.id), c) &&
+        isSettled(c.messages),
+    );
+    if (released.length === 0) return;
+    const ids = new Set(released.map((c) => c.id));
+    for (const id of ids) {
+      loaded.current.delete(id);
+      saved.current.delete(id);
+      written.current.delete(id);
+      storedAttachments.current.delete(id);
+      storedOutputs.current.delete(id);
+    }
+    setConversations((list) => list.map((c) => (ids.has(c.id) ? { ...c, messages: [] } : c)));
+  }, [conversations, activeId, streamingId, setConversations]);
 
   // A folder gone from the conversations in memory (disconnected, changed, a private conversation closed); declared
   // after the saving effect, so the save that drops it is queued first

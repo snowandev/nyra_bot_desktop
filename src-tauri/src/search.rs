@@ -84,6 +84,11 @@ fn searchable(text: &str) -> String {
         .replace([MATCH_START, MATCH_END], " ")
 }
 
+/// Text that searchable would leave as it is
+fn is_clean(text: &str) -> bool {
+    !text.contains("nyra-document") && !text.contains([MATCH_START, MATCH_END])
+}
+
 /// Text files and PDFs (their extracted text) are searchable by content; any attachment by its name.
 fn attachment_entry(attachment: &Value) -> Option<(&str, &str, String)> {
     let id = attachment.get("id")?.as_str()?;
@@ -213,14 +218,21 @@ pub fn index_messages(
         "INSERT INTO search_entries (conversation_id, message_index, text) VALUES (?1, ?2, ?3)",
     )?;
     for (index, message) in messages(data) {
-        let text = searchable(
-            message
-                .get("content")
-                .and_then(Value::as_str)
-                .unwrap_or_default(),
-        );
-        let wanted = (!text.trim().is_empty()).then_some(text);
+        let content = message
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let before = stored.remove(&(index as i64));
+        // Most messages are as the last save left them: compared as they are, without cleaning them again
+        let unchanged = match &before {
+            Some((_, old)) => old == content && is_clean(content),
+            None => content.trim().is_empty() && is_clean(content),
+        };
+        if unchanged {
+            continue;
+        }
+        let text = searchable(content);
+        let wanted = (!text.trim().is_empty()).then_some(text);
         if before.as_ref().map(|(_, old)| old) == wanted.as_ref() {
             continue;
         }
@@ -610,6 +622,51 @@ mod tests {
         );
         assert_eq!(entries(&c).len(), 1);
         assert!(search(&c, "tiempo").unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_save_keeps_unchanged_messages_and_follows_earlier_edits_and_deletions() {
+        let c = database();
+        let rows = |c: &Connection| -> Vec<(i64, i64, String)> {
+            c.prepare("SELECT id, message_index, text FROM search_entries ORDER BY message_index")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        let document = "Va:\n<nyra-document title=\"Plan\">\n# Pasos\n</nyra-document>";
+        let conversation = |second: &str, third: &str| {
+            json!({ "messages": [
+                { "role": "user", "content": "Hola" },
+                { "role": "assistant", "content": second },
+                { "role": "user", "content": "  " },
+                { "role": "assistant", "content": third }
+            ]})
+        };
+        save(&c, "a", &conversation(document, "Primera parte"));
+        let first = rows(&c);
+        assert_eq!(first[1].2, "Va:\nPlan\n# Pasos\n");
+        // While a reply streams only its own message grows
+        save(&c, "a", &conversation(document, "Primera parte y segunda"));
+        let streamed = rows(&c);
+        assert_eq!(streamed[..2], first[..2]);
+        assert_eq!(streamed[2].2, "Primera parte y segunda");
+        // An earlier message edited, then the conversation cut back before it
+        save(
+            &c,
+            "a",
+            &conversation("Otra respuesta", "Primera parte y segunda"),
+        );
+        assert_eq!(rows(&c)[1].2, "Otra respuesta");
+        assert!(search(&c, "plan").unwrap().is_empty());
+        save(
+            &c,
+            "a",
+            &json!({ "messages": [{ "role": "user", "content": "Hola" }] }),
+        );
+        assert_eq!(rows(&c), first[..1]);
+        assert!(search(&c, "segunda").unwrap().is_empty());
     }
 
     #[test]

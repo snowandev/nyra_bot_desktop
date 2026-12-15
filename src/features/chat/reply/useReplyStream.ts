@@ -375,16 +375,19 @@ export function useReplyStream(options: Options) {
       closeBrowsing = browsing?.close;
       closeScreen = looking?.close;
       hideSecrets = browsing?.hideSecrets;
-      // They and the open page go with every request, so the history leaves room for them
+      const markedNames = marked.map((s) => s.name);
+      // How to use each tool the reply has, in its system message
+      const instructions = (codeInstructions: string | null, withTasks: boolean, folderPrompts: unknown[] = []) =>
+        [...folderPrompts, codeInstructions, ...otherTools, withTasks && tasksPrompt(markedNames)]
+          .filter((part): part is string => typeof part === "string" && part !== "")
+          .join("\n\n");
+      // They and the open page go with every request, so the history leaves room for them; before the folder is
+      // ready, as if it will be
       const toolsTokens = estimateTextTokens(
         [
-          code && codePrompt(code, !!workspace, !!workspace && runCommands),
-          ...otherTools,
-          openPage && openPageNote(openPage),
-          !isIsolated && tasksPrompt(marked.map((s) => s.name)),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
+          instructions(code ? codePrompt(code, !!workspace, !!workspace && runCommands) : null, !isIsolated),
+          openPage ? openPageNote(openPage) : "",
+        ].join("\n\n"),
       );
       // Against the model's maximum, not the context loaded or set in Settings: Ollama reads past those (tested
       // with 0.40), but a model can't use text beyond the context it was built for, and cloud APIs reject it
@@ -457,30 +460,35 @@ export function useReplyStream(options: Options) {
       // With a folder the model may also run commands in it, and with or without one write programs; each runs once the
       // user approves it
       const allowCommands = !!folder && runCommands;
-      const commands =
+      const codeInstructions = code ? codePrompt(code, !!folder, allowCommands) : null;
+      // The reply's own commands and those of each task: the same folder and code, their own place to write
+      type CommandsPlace = Pick<Parameters<typeof commandTools>[0], "offset" | "update" | "writeAfter" | "steps" | "signal">;
+      const commandsFor = (place: CommandsPlace) =>
         allowCommands || code
           ? commandTools({
               conversationId,
               folder: folder && { root: folder.root, name: folder.name },
               allowCommands,
               code,
-              offset: () => answer.length,
-              update: (change) =>
-                updateReply(conversationId, (reply) => ({ ...reply, commands: change(reply.commands ?? []) })),
-              // Its card stays where the reply's cleanup put it in the text
-              writeAfter: (run) =>
-                updateMessages(conversationId, (messages) =>
-                  messages.map((m) =>
-                    m.commands?.some((r) => r.id === run.id)
-                      ? { ...m, commands: m.commands.map((r) => (r.id === run.id ? { ...run, at: r.at } : r)) }
-                      : m,
-                  ),
-                ),
-              steps: folder?.tools ?? NO_STEPS,
-              signal: controller.signal,
               onNeedsYou: onCommandNeedsYou,
+              ...place,
             })
           : undefined;
+      const commands = commandsFor({
+        offset: () => answer.length,
+        update: (change) => updateReply(conversationId, (reply) => ({ ...reply, commands: change(reply.commands ?? []) })),
+        // Its card stays where the reply's cleanup put it in the text
+        writeAfter: (run) =>
+          updateMessages(conversationId, (messages) =>
+            messages.map((m) =>
+              m.commands?.some((r) => r.id === run.id)
+                ? { ...m, commands: m.commands.map((r) => (r.id === run.id ? { ...run, at: r.at } : r)) }
+                : m,
+            ),
+          ),
+        steps: folder?.tools ?? NO_STEPS,
+        signal: controller.signal,
+      });
       closeCommands = commands?.close;
       // An attached audio is transcribed only when the reply asks for it; its transcript stays with its message
       const transcribing = transcriptionTools({
@@ -498,13 +506,12 @@ export function useReplyStream(options: Options) {
       // The work split into tasks, each a reply of its own with the same model and tools in a clean context. Not in
       // an isolated conversation, which has none of those tools.
       const userMessage = sent[sent.length - 1];
-      const taskSystem =
-        [folder?.taskPrompt, code && codePrompt(code, !!folder, allowCommands)].filter(Boolean).join("\n\n") || undefined;
+      const taskSystem = [folder?.taskPrompt, codeInstructions].filter(Boolean).join("\n\n") || undefined;
       const tasking =
         isIsolated || userMessage?.role !== "user"
           ? undefined
           : taskTools({
-              skillNames: marked.map((s) => s.name),
+              skillNames: markedNames,
               needsConsent: provider.requiresApiKey,
               contextWindow: estimatedContext,
               signal: controller.signal,
@@ -525,22 +532,14 @@ export function useReplyStream(options: Options) {
                   },
                   estimateTokens([message]) + estimateTextTokens(taskSystem ?? ""),
                 );
-                const taskCommands =
-                  allowCommands || code
-                    ? commandTools({
-                        conversationId,
-                        folder: folder && { root: folder.root, name: folder.name },
-                        allowCommands,
-                        code,
-                        offset: () => 0,
-                        update: hooks.onCommands,
-                        // A task's programs end with it: nothing is left running to write afterwards
-                        writeAfter: () => {},
-                        steps: taskFolder ?? NO_STEPS,
-                        signal,
-                        onNeedsYou: onCommandNeedsYou,
-                      })
-                    : undefined;
+                const taskCommands = commandsFor({
+                  offset: () => 0,
+                  update: hooks.onCommands,
+                  // A task's programs end with it: nothing is left running to write afterwards
+                  writeAfter: () => {},
+                  steps: taskFolder ?? NO_STEPS,
+                  signal,
+                });
                 let report = "";
                 let reportKept = 0;
                 try {
@@ -587,15 +586,7 @@ export function useReplyStream(options: Options) {
               },
             });
       const toolsPrompt =
-        [
-          folder?.prompt,
-          folder && COMMIT_PROMPT,
-          code && codePrompt(code, !!folder, allowCommands),
-          ...otherTools,
-          tasking && tasksPrompt(marked.map((s) => s.name)),
-        ]
-          .filter(Boolean)
-          .join("\n\n") || null;
+        instructions(codeInstructions, !!tasking, [folder?.prompt, folder && COMMIT_PROMPT]) || null;
       // A reply always follows the user's message
       const lastUser = history[history.length - 1];
       // The files the user mentioned with @ go with the message, read before the model starts
@@ -723,6 +714,13 @@ export function useReplyStream(options: Options) {
         folder: folder && { root: folder.root, modifiedOf: folder.modifiedOf },
         memory: memory && !isPrivate ? memory : null,
         conversationId,
+        // Also files of the conversation, those mentioned with @ and a page open in the browser: none of it is the
+        // user's own words
+        readOutside:
+          result.readOutside ||
+          sent.some((m) => !!m.attachments?.length || !!m.references?.length) ||
+          !!mentionedFiles ||
+          !!openPage,
         setReply: (change) => updateReply(conversationId, change),
         onError: failIn(conversationId),
       });

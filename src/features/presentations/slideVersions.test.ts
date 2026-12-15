@@ -5,7 +5,7 @@ import { takeChanges } from "@/features/workspace/fileChanges";
 // What Rust answers next: a new version, or an error as the plain object Rust sends
 let answer: { version?: unknown; error?: unknown } = {};
 const calls: unknown[][] = [];
-vi.mock("./presentationStorage", () => ({
+vi.mock("./slideEditStorage", () => ({
   editAttachedPresentation: async (...args: unknown[]) => {
     calls.push(args);
     if (answer.error) throw answer.error;
@@ -14,7 +14,8 @@ vi.mock("./presentationStorage", () => ({
   savePresentation: vi.fn(),
 }));
 
-const { makeSlideVersions, slideChangesSummary, slideEditOf } = await import("./slideVersions");
+const { makeSlideVersions, slideEditOf } = await import("./slideVersions");
+const { slideChangesSummary } = await import("@/features/attachments/fileVersions");
 
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const original: Attachment = { id: "a1", kind: "text", name: "Ventas.pptx", mimeType: PPTX, data: "Slide 1 of 3", presentation: "BASE" };

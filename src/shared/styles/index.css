@@ -10,6 +10,7 @@
 @import "./strip.css";
 @import "../../features/conversations/sidebar.css";
 @import "../../features/conversations/folders.css";
+@import "../../features/conversations/folder-home.css";
 @import "../../features/chat/chat.css";
 @import "../../features/chat/composer.css";
 @import "../../features/models/model-selector.css";

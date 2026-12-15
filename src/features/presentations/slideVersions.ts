@@ -1,9 +1,10 @@
 import { i18n } from "@/shared/i18n/i18n";
-import type { Attachment, Message, SheetVersion, SlideChanges } from "@/shared/types";
-import { latestVersion, lineageOf, versionNumberOf } from "@/features/attachments/sheetVersions";
+import type { Attachment, Message, FileVersion, SlideChanges } from "@/shared/types";
+import { latestVersion, lineageOf, nameKey, versionNumberOf } from "@/features/attachments/fileVersions";
+import { isPresentationType } from "@/features/attachments/attachments";
 import { blocksOf, type ParsedChange } from "@/features/workspace/fileChanges";
 import { type Slide, slidesOf } from "./presentations";
-import { editAttachedPresentation, type NewSlide, type SlideEdit, type SlideEditError } from "./presentationStorage";
+import { editAttachedPresentation, type NewSlide, type SlideEdit, type SlideEditError } from "./slideEditStorage";
 
 // Changes to an attached presentation make a new version of it, kept with the reply that made it, as with a
 // spreadsheet: Rust adds the slides with the file's own layouts and changes text where it is, so the version keeps
@@ -44,8 +45,7 @@ export const SLIDES_PROMPT = [
   "Don't put these blocks in a code fence.",
 ].join("\n");
 
-// The MIME types of the presentations Nyra reads, also one attached without its file
-const isPresentation = (attachment: Attachment) => /presentationml|ms-powerpoint/.test(attachment.mimeType);
+const isPresentation = (attachment: Attachment) => isPresentationType(attachment.mimeType);
 
 export const hasAttachedPresentations = (messages: Message[]) =>
   messages.some((m) => m.attachments?.some(isPresentation));
@@ -132,23 +132,6 @@ function changesOf(edits: SlideEdit[], missing: SlideChanges["missing"]): SlideC
   };
 }
 
-// "2, 5 y 7" in the interface's language
-const listOf = (numbers: number[]) =>
-  new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(numbers.map(String));
-
-// What a version changed, as the cards and the attachments panel say it
-export function slideChangesSummary(changes: SlideChanges) {
-  const parts = [];
-  if (changes.added > 0) parts.push(i18n.t("attachments.versions.slides.added", { count: changes.added }));
-  for (const kind of ["edited", "deleted", "moved"] as const) {
-    const numbers = changes[kind];
-    if (numbers.length > 0) {
-      parts.push(i18n.t(`attachments.versions.slides.${kind}`, { count: numbers.length, slides: listOf(numbers) }));
-    }
-  }
-  return parts;
-}
-
 function editErrorText(error: unknown, file: string) {
   const known = error as Partial<SlideEditError>;
   switch (known?.kind) {
@@ -165,8 +148,7 @@ function editErrorText(error: unknown, file: string) {
 function baseOf(messages: Message[], file: string) {
   const base = latestVersion(messages, file);
   if (base?.presentation) return { base, presentation: base.presentation };
-  const named = (a: Attachment) => a.name.trim().toLowerCase() === file.trim().toLowerCase();
-  const attached = messages.flatMap((m) => m.attachments ?? []).some((a) => isPresentation(a) && named(a));
+  const attached = messages.flatMap((m) => m.attachments ?? []).some((a) => isPresentation(a) && nameKey(a.name) === nameKey(file));
   return {
     error: attached
       ? i18n.t("attachments.versions.errors.presentationNotKept", { file })
@@ -178,11 +160,11 @@ function baseOf(messages: Message[], file: string) {
 // One that can't be made is kept with why, so the reply says it.
 export async function makeSlideVersions(messages: Message[], parsed: ParsedChange[]) {
   const attachments: Attachment[] = [];
-  const versions: SheetVersion[] = [];
+  const versions: FileVersion[] = [];
   const byFile = new Map<string, { file: string; edits: SlideEdit[] }>();
   for (const change of parsed) {
     const file = change.file ?? "";
-    const key = file.trim().toLowerCase();
+    const key = nameKey(file);
     const entry = byFile.get(key) ?? { file, edits: [] };
     const edit = slideEditOf(change);
     if (edit) entry.edits.push(edit);

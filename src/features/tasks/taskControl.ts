@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { decisionStore } from "@/shared/lib/decisions";
+import { createListeners } from "@/shared/lib/listeners";
 
 // Between a reply's tasks and their card: letting them run with a paid API, and stopping one while the rest go on
 
@@ -16,8 +17,8 @@ export function useAwaitingConsent(id: string) {
 }
 
 const running = new Map<string, AbortController>();
-const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((listener) => listener());
+const listeners = createListeners();
+const { notify } = listeners;
 
 export function trackTask(id: string, controller: AbortController) {
   running.set(id, controller);
@@ -36,8 +37,7 @@ export function useCanStopTask(id: string) {
   const read = () => running.has(id);
   return useSyncExternalStore(
     (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+      return listeners.subscribe(listener);
     },
     read,
     read,

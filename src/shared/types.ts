@@ -73,12 +73,16 @@ export type Message = {
   skillsUsed?: string[];
   // Memories the model saved with this reply, as worded then; they are changed or deleted only in Settings
   memoriesSaved?: SavedMemory[];
+  // What it asked to remember after reading text the user didn't write (a page, a file, a command's output): it waits
+  // for the user to save or discard each one, since that text could have told the model what to remember
+  memoriesProposed?: string[];
   // What the reply looked at in the conversation's folder; only the list, never the content
   workspaceConsult?: WorkspaceConsult;
   // Changes the reply proposed to the folder's files, and what the user decided about each
   workspaceChanges?: ProposedChange[];
-  // New versions of attached spreadsheets the reply made; their files are in its attachments
-  sheetVersions?: SheetVersion[];
+  // New versions of attached spreadsheets and presentations the reply made; their files are in its attachments. Saved
+  // under its first name, from when only spreadsheets had versions
+  sheetVersions?: FileVersion[];
   // Commands the reply asked to run in the folder, with what the user decided and what they printed
   commands?: CommandRun[];
   // A commit the reply proposed: the user edits its message, chooses the files and makes it on its card
@@ -248,7 +252,7 @@ type CellBefore = { sheet: string; cell: string; value: string; formula?: string
 
 // A new version of an attached spreadsheet, made by a reply; the file is the attachment with the same id, kept with
 // that reply. The attachment the user sent never changes.
-export type SheetVersion = {
+export type FileVersion = {
   id: string;
   file: string;
   number: number;
@@ -340,6 +344,7 @@ export type ReplyVersion = Pick<
   | "reasoning"
   | "skillsUsed"
   | "memoriesSaved"
+  | "memoriesProposed"
   | "workspaceConsult"
   | "workspaceChanges"
   | "sheetVersions"

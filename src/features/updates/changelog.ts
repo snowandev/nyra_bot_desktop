@@ -3,7 +3,7 @@
 // new version brings. Self-contained, so the release script can run it with Node as it is.
 
 export type NoteGroup = "new" | "improvements" | "fixes";
-export type NoteLanguage = "en" | "es";
+type NoteLanguage = "en" | "es";
 export type Notes = Record<NoteGroup, string[]>;
 
 export type VersionNotes = { version: string; date: string; notes: Record<NoteLanguage, Notes> };

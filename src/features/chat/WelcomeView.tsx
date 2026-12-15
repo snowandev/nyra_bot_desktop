@@ -1,14 +1,12 @@
 import { AlignLeft, CircleHelp, ListChecks, Lock, type LucideIcon, PenLine, ShieldCheck } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useDraft } from "@/shared/hooks/useDraft";
 import type { SendOptions } from "@/features/chat/reply/useChat";
-import { initRequestOf, messageForNew } from "@/features/chat/reply/commands";
 import { SHORTCUTS, shortcutLabelOf } from "@/shared/lib/shortcuts";
 import type { Attachment, Model, WorkspaceFolder } from "@/shared/types";
 import { BrandIcon } from "@/shared/ui/BrandIcon";
 import { Composer } from "./Composer";
-import { useNewConversationSkills } from "./useNewConversationSkills";
+import { useNewConversationComposer } from "./useNewConversationComposer";
 import { Disclaimer } from "@/shared/ui/Disclaimer";
 
 type Suggestion = {
@@ -58,32 +56,21 @@ export function WelcomeView(props: Props) {
   const { t } = useTranslation();
   // Chosen before the first message, for the new conversation
   const [workspace, setWorkspace] = useState<WorkspaceFolder | null>(null);
-  const [draft, setDraft] = useDraft("welcome");
-  const { skills, skillNames, setChosenSkills, isSkillPickerOpen, setIsSkillPickerOpen, invokedSkill } =
-    useNewConversationSkills();
   const mainRef = useRef<HTMLElement>(null);
 
-  // A card whose skill the user deleted would do nothing, so it isn't shown; an isolated conversation uses none
-  const suggestions = isIsolated ? [] : SUGGESTIONS.filter((s) => skills.some((skill) => skill.name === s.skill));
   const heading = isIsolated ? "chat.isolated" : isPrivate ? "chat.private" : null;
   // An isolated conversation has no folder, whatever was chosen before
   const canWriteGuide = !!workspace && !isIsolated;
 
-  // The new conversation with this message; writesGuide: sent with /init
-  function start(text: string, attachments: Attachment[], writesGuide: boolean) {
-    onSend(text, attachments, [], {
-      isPrivate,
-      isIsolated,
-      skills: skillNames,
-      skill: invokedSkill.skill ?? undefined,
-      workspace: workspace ?? undefined,
-      // Even if a conversation is still active behind this screen, the message never goes into it
-      newConversation: true,
-      ...(writesGuide && { writesGuide }),
-    });
-    invokedSkill.clear();
-    setDraft("");
-  }
+  const { skills, invokedSkill, composerProps } = useNewConversationComposer({
+    draftKey: "welcome",
+    onSend,
+    sendOptions: () => ({ isPrivate, isIsolated, workspace: workspace ?? undefined }),
+    canWriteGuide,
+    isBusy,
+  });
+  // A card whose skill the user deleted would do nothing, so it isn't shown; an isolated conversation uses none
+  const suggestions = isIsolated ? [] : SUGGESTIONS.filter((s) => skills.some((skill) => skill.name === s.skill));
 
   return (
     <main className="main" ref={mainRef}>
@@ -130,24 +117,7 @@ export function WelcomeView(props: Props) {
 
           {aboveComposer}
           <Composer
-            value={draft}
-            onChange={setDraft}
-            onSubmit={(attachments) => {
-              // This already is a new conversation: "/new …" sends what follows, and /new alone has nothing to do
-              const forGuide = canWriteGuide ? initRequestOf(draft.trim()) : null;
-              if (forGuide !== null) return start(forGuide || t("commands.init.message"), attachments, true);
-              const text = messageForNew(draft.trim()) ?? draft.trim();
-              if (!text && attachments.length === 0) return setDraft("");
-              start(text, attachments, false);
-            }}
-            // /init, with a folder chosen: the new conversation writes its NYRA.md
-            commands={[
-              {
-                name: "init",
-                run: () => start(t("commands.init.message"), [], true),
-                unavailable: !canWriteGuide ? t("commands.init.noFolder") : isBusy ? t("commands.init.busy") : undefined,
-              },
-            ]}
+            {...composerProps}
             models={models}
             selectedModelId={selectedModelId}
             onSelectModel={onSelectModel}
@@ -155,12 +125,7 @@ export function WelcomeView(props: Props) {
             isLocked={isBusy}
             onOpenSettings={onOpenSettings}
             dropZoneRef={mainRef}
-            skillNames={skillNames}
-            onChangeSkills={setChosenSkills}
-            isSkillPickerOpen={isSkillPickerOpen}
-            onSkillPickerOpenChange={setIsSkillPickerOpen}
             onManageSkills={onManageSkills}
-            invokedSkill={invokedSkill}
             onOpenFeatureSettings={onOpenFeatureSettings}
             workspace={{ folder: workspace, isPrivate, onChange: setWorkspace }}
             shortcutsEnabled={shortcutsEnabled}

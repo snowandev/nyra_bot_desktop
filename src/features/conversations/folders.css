@@ -89,3 +89,373 @@
   gap: 6px;
   padding-left: 10px;
 }
+
+/* A folder's color (folderStorage FOLDER_COLORS). Each one is tuned for both themes like the accents, and without
+   one a folder is Nyra's violet, whatever accent is chosen: it is the folder's color, not the app's. */
+:root,
+[data-theme="dark"] {
+  --folder-violet-rgb: 180, 140, 245;
+  --folder-coral-rgb: 246, 140, 120;
+}
+
+[data-theme="light"] {
+  --folder-violet-rgb: 124, 77, 216;
+  --folder-coral-rgb: 190, 70, 50;
+}
+
+.folder-color {
+  --folder-rgb: var(--folder-violet-rgb);
+  --folder: rgb(var(--folder-rgb));
+  --folder-tint: rgba(var(--folder-rgb), 0.11);
+  --folder-tint-strong: rgba(var(--folder-rgb), 0.18);
+  --folder-line: rgba(var(--folder-rgb), 0.38);
+}
+
+.folder-color.blue {
+  --folder-rgb: var(--accent-blue-rgb);
+}
+
+.folder-color.green {
+  --folder-rgb: var(--accent-green-rgb);
+}
+
+.folder-color.amber {
+  --folder-rgb: var(--accent-amber-rgb);
+}
+
+.folder-color.coral {
+  --folder-rgb: var(--folder-coral-rgb);
+}
+
+.folder-color.pink {
+  --folder-rgb: var(--accent-pink-rgb);
+}
+
+/* The user's own color, with the shade worked out for each theme (folderColor.ts) */
+.folder-color.own {
+  --folder-rgb: var(--folder-own-dark);
+}
+
+[data-theme="light"] .folder-color.own,
+[data-theme="light"].folder-color.own {
+  --folder-rgb: var(--folder-own-light);
+}
+
+/* A folder in the sidebar: the arrow folds, the name opens its home, "⋯" opens its menu */
+.sidebar-folder {
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-folder-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 28px;
+  align-items: center;
+  min-height: 32px;
+  margin-top: 1px;
+  border-radius: 10px;
+}
+
+.sidebar-folder-row:hover {
+  background: var(--border);
+}
+
+.sidebar-folder-arrow {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.sidebar-folder-arrow:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.sidebar-folder-arrow svg {
+  transition: transform 0.15s ease;
+}
+
+.sidebar-folder-arrow[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-folder-arrow svg {
+    transition: none;
+  }
+}
+
+.sidebar-folder-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 4px 0 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-soft);
+  font-family: var(--font-app);
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 700;
+  text-align: left;
+}
+
+.sidebar-folder-icon {
+  flex-shrink: 0;
+  color: var(--folder);
+}
+
+.sidebar-folder-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-folder-count {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: calc(11.5px * var(--font-scale));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The count gives way to "⋯" on hover; with its home open the menu stays */
+.sidebar-folder-row:hover .sidebar-folder-count,
+.sidebar-folder-row:focus-within .sidebar-folder-count {
+  visibility: hidden;
+}
+
+.sidebar-folder-row:hover .conversation-menu-trigger,
+.sidebar-folder-row:focus-within .conversation-menu-trigger,
+.sidebar-folder.is-current .conversation-menu-trigger {
+  opacity: 1;
+}
+
+.sidebar-folder.is-current .sidebar-folder-row {
+  background: var(--folder-tint-strong);
+  box-shadow: inset 3px 0 0 var(--folder);
+}
+
+.sidebar-folder.is-current .sidebar-folder-name {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.sidebar-folder-home {
+  flex-shrink: 0;
+  color: var(--folder);
+  font-size: calc(10.5px * var(--font-scale));
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sidebar-folder.is-drop-target .sidebar-folder-row {
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -1.5px;
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+/* Its conversations, with a thin guide in its color */
+.sidebar-folder-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 1px 0 4px;
+  padding-left: 14px;
+}
+
+.sidebar-folder-list::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 11px;
+  width: 1px;
+  background: var(--folder-line);
+}
+
+.sidebar-folder-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--folder);
+  font-family: var(--font-app);
+  font-size: calc(12.5px * var(--font-scale));
+  font-weight: 800;
+  text-align: left;
+}
+
+.sidebar-folder-more:hover {
+  background: var(--folder-tint);
+}
+
+/* The colors in a folder's menu */
+.folder-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px 8px;
+}
+
+.folder-colors-label {
+  color: var(--text-muted);
+  font-size: calc(11.5px * var(--font-scale));
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.folder-colors-row {
+  display: flex;
+  gap: 10px;
+  padding: 2px;
+}
+
+.folder-color-swatch {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--folder);
+}
+
+/* The chosen one, with a ring a little apart from it */
+.folder-color-swatch[aria-checked="true"] {
+  outline: 2px solid var(--folder);
+  outline-offset: 2px;
+}
+
+.folder-color-swatch:hover {
+  transform: scale(1.12);
+}
+
+.folder-color-swatch:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* Above a conversation's title: the folder it is in, leading to its home */
+.chat-folder-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 200px;
+  min-height: 24px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--folder-tint);
+  color: var(--folder);
+  font-family: var(--font-app);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 800;
+}
+
+.chat-folder-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-folder-pill:hover {
+  background: var(--folder-tint-strong);
+}
+
+/* The last circle opens the picker for an own color; until there is one it shows "+" */
+.folder-color-swatch.is-picker {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.folder-color-swatch.is-picker:hover {
+  color: var(--text);
+}
+
+.folder-color-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.folder-color-picker .react-colorful {
+  width: 100%;
+  height: 150px;
+}
+
+.folder-color-picker .react-colorful__saturation {
+  border-radius: 10px 10px 0 0;
+}
+
+.folder-color-picker .react-colorful__last-control {
+  border-radius: 0 0 10px 10px;
+}
+
+.folder-color-picker .react-colorful__pointer {
+  width: 20px;
+  height: 20px;
+}
+
+.folder-color-picker-loading {
+  height: 150px;
+}
+
+.folder-color-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.folder-color-picker-preview {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.folder-color-picker-hex {
+  flex: 1;
+  min-width: 0;
+}
+
+.folder-color-picker-hex input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: calc(12.5px * var(--font-scale));
+  text-transform: uppercase;
+}
+
+.folder-color-picker-hex input:focus {
+  border-color: var(--accent-line);
+  outline: none;
+}

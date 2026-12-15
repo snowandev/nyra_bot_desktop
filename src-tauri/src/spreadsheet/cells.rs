@@ -3,15 +3,17 @@
 //! changed cells; every other part (styles, charts, pictures, macros) is copied byte for byte.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Write};
 
 use quick_xml::events::{BytesStart, Event};
-use quick_xml::{Reader, Writer, XmlVersion};
+use quick_xml::{Reader, Writer};
 
 use super::shared_formulas;
+use crate::ooxml::{
+    local, prefix, relationship_attribute, relationships, rewrite_zip, xml_text, Parts,
+};
 use serde::{Deserialize, Serialize};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::ZipArchive;
 
 const WORKBOOK: &str = "xl/workbook.xml";
 const WORKBOOK_RELS: &str = "xl/_rels/workbook.xml.rels";
@@ -29,6 +31,8 @@ pub struct CellEdit {
 }
 
 const MAX_PART_BYTES: u64 = 256 * 1024 * 1024;
+/// All the parts read from one workbook, unpacked
+const MAX_UNPACKED_BYTES: u64 = 512 * 1024 * 1024;
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -111,10 +115,6 @@ fn value_of(written: &str) -> Value {
     Value::Text(text.to_string())
 }
 
-fn escape(text: &str) -> String {
-    quick_xml::escape::escape(text).into_owned()
-}
-
 pub(super) fn attribute(element: &BytesStart, name: &str) -> Option<String> {
     crate::ooxml::attribute(element, name)
 }
@@ -122,7 +122,7 @@ pub(super) fn attribute(element: &BytesStart, name: &str) -> Option<String> {
 /// The cell's XML, keeping its style; None for an emptied cell without one, which is just left out
 fn cell_xml(prefix: &str, reference: &str, style: Option<&str>, value: &Value) -> Option<String> {
     let style = style
-        .map(|s| format!(" s=\"{}\"", escape(s)))
+        .map(|s| format!(" s=\"{}\"", xml_text(s)))
         .unwrap_or_default();
     let p = prefix;
     Some(match value {
@@ -131,10 +131,10 @@ fn cell_xml(prefix: &str, reference: &str, style: Option<&str>, value: &Value) -
         Value::Number(n) => format!("<{p}c r=\"{reference}\"{style}><{p}v>{n}</{p}v></{p}c>"),
         Value::Bool(b) => format!("<{p}c r=\"{reference}\"{style} t=\"b\"><{p}v>{}</{p}v></{p}c>", u8::from(*b)),
         // Without a cached value: the workbook asks to be recalculated on opening
-        Value::Formula(f) => format!("<{p}c r=\"{reference}\"{style}><{p}f>{}</{p}f></{p}c>", escape(f)),
+        Value::Formula(f) => format!("<{p}c r=\"{reference}\"{style}><{p}f>{}</{p}f></{p}c>", xml_text(f)),
         Value::Text(t) => format!(
             "<{p}c r=\"{reference}\"{style} t=\"inlineStr\"><{p}is><{p}t xml:space=\"preserve\">{}</{p}t></{p}is></{p}c>",
-            escape(t)
+            xml_text(t)
         ),
     })
 }
@@ -148,15 +148,6 @@ fn cell_reference(row: u32, column: u32) -> String {
 }
 
 type SheetEdits = BTreeMap<u32, BTreeMap<u32, Value>>;
-
-/// The element's name with the document's prefix ("x:c" when the sheet writes its tags as "x:worksheet")
-fn prefix_of(name: &str) -> String {
-    name.split_once(':')
-        .map(|(prefix, _)| format!("{prefix}:"))
-        .unwrap_or_default()
-}
-
-use crate::ooxml::local;
 
 struct SheetWriter {
     out: Writer<Vec<u8>>,
@@ -265,7 +256,8 @@ fn patch_sheet(xml: &str, mut edits: SheetEdits) -> Result<String, EditError> {
         match &event {
             Event::Eof => break,
             Event::Start(e) if e.local_name().as_ref() == "worksheet" => {
-                sheet.prefix = prefix_of(e.name().as_ref());
+                // "x:c" when the sheet writes its tags as "x:worksheet"
+                sheet.prefix = prefix(e.name().as_ref()).to_string();
             }
             Event::Start(e) if e.local_name().as_ref() == "sheetData" => in_data = true,
             Event::Empty(e) if e.local_name().as_ref() == "sheetData" => {
@@ -356,7 +348,7 @@ fn patch_sheet(xml: &str, mut edits: SheetEdits) -> Result<String, EditError> {
                         i64::from(c) - i64::from(master.column),
                     );
                     let p = sheet.prefix.clone();
-                    sheet.raw(&format!("<{p}f>{}</{p}f>", escape(&formula)))?;
+                    sheet.raw(&format!("<{p}f>{}</{p}f>", xml_text(&formula)))?;
                     if matches!(event, Event::Start(_)) {
                         skipping = 1;
                     }
@@ -378,14 +370,14 @@ fn patch_sheet(xml: &str, mut edits: SheetEdits) -> Result<String, EditError> {
 fn ask_for_recalculation(xml: &str) -> Result<String, EditError> {
     let mut reader = Reader::from_str(xml);
     let mut out = Writer::new(Vec::new());
-    let mut prefix = String::new();
+    let mut p = String::new();
     let mut done = false;
     loop {
         let event = reader.read_event().map_err(|_| EditError::Damaged)?;
         match &event {
             Event::Eof => break,
             Event::Start(e) if e.local_name().as_ref() == "workbook" => {
-                prefix = prefix_of(e.name().as_ref())
+                p = prefix(e.name().as_ref()).to_string()
             }
             Event::Empty(e) | Event::Start(e) if e.local_name().as_ref() == "calcPr" => {
                 let mut calc = BytesStart::new(e.name().as_ref().to_string());
@@ -421,13 +413,13 @@ fn ask_for_recalculation(xml: &str) -> Result<String, EditError> {
                     ) =>
             {
                 out.get_mut()
-                    .write_all(format!("<{prefix}calcPr fullCalcOnLoad=\"1\"/>").as_bytes())
+                    .write_all(format!("<{p}calcPr fullCalcOnLoad=\"1\"/>").as_bytes())
                     .map_err(|_| EditError::Damaged)?;
                 done = true;
             }
             Event::End(e) if !done && local(e.name().as_ref()) == "workbook" => {
                 out.get_mut()
-                    .write_all(format!("<{prefix}calcPr fullCalcOnLoad=\"1\"/>").as_bytes())
+                    .write_all(format!("<{p}calcPr fullCalcOnLoad=\"1\"/>").as_bytes())
                     .map_err(|_| EditError::Damaged)?;
                 done = true;
             }
@@ -454,33 +446,23 @@ fn without_elements(xml: &str, drop: impl Fn(&BytesStart) -> bool) -> Result<Str
     String::from_utf8(out.into_inner()).map_err(|_| EditError::Damaged)
 }
 
-fn read_part<R: Read + std::io::Seek>(
-    zip: &mut ZipArchive<R>,
-    name: &str,
-) -> Result<Option<String>, EditError> {
+type Workbook<'a> = Parts<Cursor<&'a [u8]>>;
+
+fn open_workbook(bytes: &[u8]) -> Option<Workbook<'_>> {
+    ZipArchive::new(Cursor::new(bytes))
+        .ok()
+        .map(|zip| Parts::new(zip, MAX_UNPACKED_BYTES))
+}
+
+fn read_part(zip: &mut Workbook, name: &str) -> Result<Option<String>, EditError> {
     // A real sheet never comes near the limit
-    crate::ooxml::read_part(zip, name, MAX_PART_BYTES).map_err(|_| EditError::Damaged)
+    zip.read(name, MAX_PART_BYTES)
+        .map_err(|_| EditError::Damaged)
 }
 
 /// Each sheet's name and the part that holds it ("xl/worksheets/sheet1.xml")
 fn sheet_parts(workbook: &str, rels: &str) -> Result<HashMap<String, String>, EditError> {
-    let mut targets = HashMap::new();
-    let mut reader = Reader::from_str(rels);
-    loop {
-        match reader.read_event().map_err(|_| EditError::Damaged)? {
-            Event::Eof => break,
-            Event::Empty(e) | Event::Start(e) if e.local_name().as_ref() == "Relationship" => {
-                if let (Some(id), Some(target)) = (attribute(&e, "Id"), attribute(&e, "Target")) {
-                    let part = match target.strip_prefix('/') {
-                        Some(absolute) => absolute.to_string(),
-                        None => format!("xl/{target}"),
-                    };
-                    targets.insert(id, part);
-                }
-            }
-            _ => {}
-        }
-    }
+    let targets = relationships(rels, "xl").map_err(|_| EditError::Damaged)?;
     let mut sheets = HashMap::new();
     let mut reader = Reader::from_str(workbook);
     loop {
@@ -488,18 +470,8 @@ fn sheet_parts(workbook: &str, rels: &str) -> Result<HashMap<String, String>, Ed
             Event::Eof => break,
             Event::Empty(e) | Event::Start(e) if e.local_name().as_ref() == "sheet" => {
                 let name = attribute(&e, "name");
-                // The relationship id is in the relationships namespace, whatever prefix the file gives it
-                let id = e
-                    .attributes()
-                    .with_checks(false)
-                    .flatten()
-                    .find(|a| a.key.as_ref() != "sheetId" && local(a.key.as_ref()) == "id")
-                    .and_then(|a| {
-                        a.normalized_value(XmlVersion::Implicit1_0)
-                            .ok()
-                            .map(|v| v.into_owned())
-                    });
-                if let (Some(name), Some(part)) =
+                let id = relationship_attribute(&e, "id");
+                if let (Some(name), Some((_, part))) =
                     (name, id.and_then(|id| targets.get(&id).cloned()))
                 {
                     sheets.insert(name, part);
@@ -532,7 +504,7 @@ pub fn is_writable(bytes: &[u8]) -> bool {
 /// The names of the sheets Excel protects
 pub fn protected_sheets(bytes: &[u8]) -> std::collections::HashSet<String> {
     let mut names = std::collections::HashSet::new();
-    let Ok(mut zip) = ZipArchive::new(Cursor::new(bytes)) else {
+    let Some(mut zip) = open_workbook(bytes) else {
         return names;
     };
     let (Ok(Some(workbook)), Ok(Some(rels))) = (
@@ -555,7 +527,7 @@ pub fn protected_sheets(bytes: &[u8]) -> std::collections::HashSet<String> {
 
 /// The workbook with the edits written. Nothing is written if any of them can't be.
 pub fn edit_workbook(bytes: &[u8], edits: &[CellEdit]) -> Result<Vec<u8>, EditError> {
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| EditError::ReadOnly)?;
+    let mut zip = open_workbook(bytes).ok_or(EditError::ReadOnly)?;
     let workbook = read_part(&mut zip, WORKBOOK)?.ok_or(EditError::ReadOnly)?;
     let rels = read_part(&mut zip, WORKBOOK_RELS)?.ok_or(EditError::Damaged)?;
     let parts = sheet_parts(&workbook, &rels)?;
@@ -604,26 +576,7 @@ pub fn edit_workbook(bytes: &[u8], edits: &[CellEdit]) -> Result<Vec<u8>, EditEr
         written.insert(CONTENT_TYPES.to_string(), without);
     }
 
-    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    for index in 0..zip.len() {
-        let file = zip.by_index_raw(index).map_err(|_| EditError::Damaged)?;
-        let name = file.name().map_err(|_| EditError::Damaged)?.into_owned();
-        if name == CALC_CHAIN {
-            continue;
-        }
-        match written.remove(&name) {
-            Some(xml) => {
-                drop(file);
-                out.start_file(name, options)
-                    .map_err(|_| EditError::Damaged)?;
-                out.write_all(xml.as_bytes())
-                    .map_err(|_| EditError::Damaged)?;
-            }
-            None => out.raw_copy_file(file).map_err(|_| EditError::Damaged)?,
-        }
-    }
-    Ok(out.finish().map_err(|_| EditError::Damaged)?.into_inner())
+    rewrite_zip(&mut zip.zip, written, |name| name == CALC_CHAIN).map_err(|_| EditError::Damaged)
 }
 
 #[cfg(test)]
@@ -631,6 +584,7 @@ mod tests {
     use super::*;
     use crate::spreadsheet::tests::sample_xlsx;
     use crate::spreadsheet::workbook_text;
+    use std::io::Read;
 
     fn edit(cell: &str, value: &str) -> CellEdit {
         CellEdit {
@@ -641,8 +595,9 @@ mod tests {
     }
 
     fn part(bytes: &[u8], name: &str) -> String {
-        let mut zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
-        read_part(&mut zip, name).unwrap().unwrap()
+        read_part(&mut open_workbook(bytes).unwrap(), name)
+            .unwrap()
+            .unwrap()
     }
 
     #[test]

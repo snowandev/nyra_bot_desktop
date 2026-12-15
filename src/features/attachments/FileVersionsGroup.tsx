@@ -1,15 +1,13 @@
 import type { TFunction } from "i18next";
 import { ArrowRightToLine, Download, Eye, FileSpreadsheet, Presentation } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { slideChangesSummary } from "@/features/presentations/slideVersions";
-import { sheetsSummary } from "@/features/workspace/cellGrid";
-import type { Attachment, SheetVersion } from "@/shared/types";
-import { versionNumberOf } from "./sheetVersions";
+import type { Attachment, FileVersion } from "@/shared/types";
+import { versionNumberOf, versionSummary } from "./fileVersions";
 
 type Props = {
   // The attachment and its versions, oldest first
   files: Attachment[];
-  versions: SheetVersion[];
+  versions: FileVersion[];
   onOpen: (file: Attachment) => void;
   onView: (id: string) => void;
   onSave: (id: string) => void;
@@ -18,19 +16,19 @@ type Props = {
 };
 
 // What a version changed, or what it is a copy of
-function versionNote(version: SheetVersion | undefined, t: TFunction) {
+function versionNote(version: FileVersion | undefined, t: TFunction) {
   if (!version) return t("attachments.versions.group.attachedByYou");
   if (version.restoredFrom !== undefined) {
     return version.restoredFrom <= 1
       ? t("attachments.versions.group.copyOfOriginal")
       : t("attachments.versions.group.copyOfVersion", { number: version.restoredFrom });
   }
-  return (version.slides ? slideChangesSummary(version.slides) : sheetsSummary(version.cells)).join(", ");
+  return versionSummary(version);
 }
 
 // An attached spreadsheet or presentation with the versions Nyra made of it, newest first, joined by a line of diamonds. The latest is
 // the one the next changes start from.
-export function SheetVersionsGroup({ files, versions, onOpen, onView, onSave, onRestore }: Props) {
+export function FileVersionsGroup({ files, versions, onOpen, onView, onSave, onRestore }: Props) {
   const { t } = useTranslation();
   const [original] = files;
   const latest = files[files.length - 1];

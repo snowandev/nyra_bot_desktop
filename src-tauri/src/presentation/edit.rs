@@ -3,23 +3,26 @@
 //! looks like the original.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{Cursor, Write};
+use std::io::Cursor;
 use std::ops::Range;
 
 use base64::Engine;
-use quick_xml::escape::{escape, unescape};
+use quick_xml::escape::unescape;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use serde::{Deserialize, Serialize};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::ZipArchive;
 
 use super::style::slide_size;
 use super::{
-    presentation_text, relationship_id, relationships, relationships_of, target_of, Relationships,
-    MAX_ATTACHED_TEXT, MAX_FILE_BYTES, MAX_PART_BYTES, PRESENTATION, PRESENTATION_RELS,
+    open_pptx, presentation_text, relationships_of, target_of, Pptx, MAX_ATTACHED_TEXT,
+    MAX_FILE_BYTES, MAX_PART_BYTES, PRESENTATION, PRESENTATION_RELS,
 };
-use crate::ooxml::{attribute, read_part};
+use crate::ooxml::{
+    attribute, prefix, relationship_attribute, relationships, rels_path, rewrite_zip, xml_text,
+    Relationships,
+};
+use crate::util::decoded_file;
 
 const CONTENT_TYPES: &str = "[Content_Types].xml";
 const RELATIONSHIPS_NS: &str =
@@ -130,7 +133,7 @@ type Zip<'a> = ZipArchive<Cursor<&'a [u8]>>;
 
 /// The file being changed: what was written apart from the zip, and the parts that go
 struct Package<'a> {
-    zip: Zip<'a>,
+    parts: Pptx<'a>,
     written: HashMap<String, String>,
     removed: HashSet<String>,
 }
@@ -140,7 +143,7 @@ impl Package<'_> {
         if let Some(xml) = self.written.get(name) {
             return Ok(Some(xml.clone()));
         }
-        read_part(&mut self.zip, name, MAX_PART_BYTES).map_err(|_| Damaged)
+        self.parts.read(name, MAX_PART_BYTES).map_err(|_| Damaged)
     }
 
     fn required(&mut self, name: &str) -> Result<String, SlideEditError> {
@@ -219,11 +222,6 @@ fn start_of(raw: &str) -> Option<BytesStart<'static>> {
     }
 }
 
-/// "p:sldIdLst" → "p:"
-fn prefix(name: &str) -> &str {
-    name.rfind(':').map_or("", |at| &name[..=at])
-}
-
 /// Each change replaces a range of the text; an empty range inserts there
 fn splice(xml: &str, mut changes: Vec<(Range<usize>, String)>) -> String {
     changes.sort_by_key(|(range, _)| std::cmp::Reverse((range.start, range.end)));
@@ -232,15 +230,6 @@ fn splice(xml: &str, mut changes: Vec<(Range<usize>, String)>) -> String {
         out.replace_range(range, &text);
     }
     out
-}
-
-/// Text for the XML: escaped, and without the control characters XML can't hold
-fn xml_text(text: &str) -> String {
-    let clean: String = text
-        .chars()
-        .filter(|c| !c.is_control() || *c == '\t')
-        .collect();
-    escape(clean.as_str()).into_owned()
 }
 
 fn normalized(text: &str) -> String {
@@ -272,7 +261,7 @@ fn listed_slides(
             let id = attribute(&start, "id")
                 .and_then(|v| v.parse().ok())
                 .ok_or(Damaged)?;
-            let rel = relationship_id(&start).ok_or(Damaged)?;
+            let rel = relationship_attribute(&start, "id").ok_or(Damaged)?;
             // As when reading it: a slide whose part isn't there has no number
             if let Some((_, part)) = targets.get(&rel) {
                 let part = part.clone();
@@ -355,7 +344,7 @@ fn layouts_of(package: &mut Package, targets: &Relationships) -> Vec<Layout> {
     masters.sort_by(|a, b| natural(a).cmp(&natural(b)));
     let mut layouts = Vec::new();
     for master in masters {
-        let mut parts: Vec<String> = relationships_of(&mut package.zip, &master)
+        let mut parts: Vec<String> = relationships_of(&mut package.parts, &master)
             .into_values()
             .filter(|(kind, _)| kind.ends_with("/slideLayout"))
             .map(|(_, part)| part)
@@ -824,7 +813,7 @@ fn edit_text(
     replacements: &[Replacement],
 ) -> Result<Vec<String>, SlideEditError> {
     let mut slide = package.required(part)?;
-    let notes_part = target_of(&relationships_of(&mut package.zip, part), "/notesSlide");
+    let notes_part = target_of(&relationships_of(&mut package.parts, part), "/notesSlide");
     let mut notes = match &notes_part {
         Some(notes) => package.part(notes)?,
         None => None,
@@ -867,6 +856,7 @@ fn rels_folder(name: &str) -> Option<&str> {
 /// Whether another part still points to it, as a slide with a link to the one being deleted
 fn referenced_elsewhere(package: &mut Package, part: &str, except: &[String]) -> bool {
     let rels: Vec<String> = package
+        .parts
         .zip
         .file_names()
         .flatten()
@@ -877,7 +867,9 @@ fn referenced_elsewhere(package: &mut Package, part: &str, except: &[String]) ->
         let Some(folder) = rels_folder(name) else {
             return false;
         };
-        read_part(&mut package.zip, name, MAX_PART_BYTES)
+        package
+            .parts
+            .read(name, MAX_PART_BYTES)
             .ok()
             .flatten()
             .and_then(|xml| relationships(&xml, folder).ok())
@@ -885,25 +877,20 @@ fn referenced_elsewhere(package: &mut Package, part: &str, except: &[String]) ->
     })
 }
 
-fn rels_of(part: &str) -> String {
-    let (dir, name) = part.rsplit_once('/').unwrap_or(("", part));
-    format!("{dir}/_rels/{name}.rels")
-}
-
 /// A deleted slide's part, its relationships and its notes go too, unless another slide links to it
 fn remove_slide(package: &mut Package, part: &str) {
-    let notes = target_of(&relationships_of(&mut package.zip, part), "/notesSlide");
-    let mut own = vec![PRESENTATION_RELS.to_string(), rels_of(part)];
+    let notes = target_of(&relationships_of(&mut package.parts, part), "/notesSlide");
+    let mut own = vec![PRESENTATION_RELS.to_string(), rels_path(part)];
     if let Some(notes) = &notes {
-        own.push(rels_of(notes));
+        own.push(rels_path(notes));
     }
     if referenced_elsewhere(package, part, &own) {
         return;
     }
     package.removed.insert(part.to_string());
-    package.removed.insert(rels_of(part));
+    package.removed.insert(rels_path(part));
     if let Some(notes) = notes {
-        package.removed.insert(rels_of(&notes));
+        package.removed.insert(rels_path(&notes));
         package.removed.insert(notes);
     }
 }
@@ -1008,7 +995,7 @@ fn without_references(
         .into_iter()
         .filter(|e| {
             start_of(&xml[e.range.clone()])
-                .and_then(|s| relationship_id(&s).or_else(|| attribute(&s, "Id")))
+                .and_then(|s| relationship_attribute(&s, "id").or_else(|| attribute(&s, "Id")))
                 .is_some_and(|id| ids.contains(&id))
         })
         .map(|e| (offset + e.range.start..offset + e.range.end, String::new()))
@@ -1019,9 +1006,8 @@ fn new_version(
     bytes: &[u8],
     edits: &[SlideEdit],
 ) -> Result<(Vec<u8>, Vec<Missing>), SlideEditError> {
-    let zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| Damaged)?;
     let mut package = Package {
-        zip,
+        parts: open_pptx(bytes).ok_or(Damaged)?,
         written: HashMap::new(),
         removed: HashSet::new(),
     };
@@ -1048,7 +1034,7 @@ fn new_version(
     let mut deleted = HashSet::new();
     let mut missing = Vec::new();
     let mut changed = false;
-    let mut ids = FreshIds::new(&package.zip, &slides, &targets);
+    let mut ids = FreshIds::new(&package.parts.zip, &slides, &targets);
     let mut layouts: Option<Vec<Layout>> = None;
     let size = slide_size(&presentation).unwrap_or(WIDE);
 
@@ -1100,7 +1086,7 @@ fn new_version(
                 let like = match like {
                     Some(n) => {
                         let part = &slides[index(*n)?].part;
-                        target_of(&relationships_of(&mut package.zip, part), "/slideLayout")
+                        target_of(&relationships_of(&mut package.parts, part), "/slideLayout")
                     }
                     None => None,
                 };
@@ -1222,35 +1208,14 @@ fn new_version(
         package.write(CONTENT_TYPES, splice(&types, type_changes));
     }
 
-    Ok((written_zip(package)?, missing))
-}
-
-/// The zip again: changed parts written, removed ones left out, the rest copied without unpacking
-fn written_zip(mut package: Package) -> Result<Vec<u8>, SlideEditError> {
-    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    for i in 0..package.zip.len() {
-        let file = package.zip.by_index_raw(i).map_err(|_| Damaged)?;
-        let name = file.name().map_err(|_| Damaged)?.into_owned();
-        if package.removed.contains(&name) {
-            continue;
-        }
-        match package.written.remove(&name) {
-            Some(xml) => {
-                drop(file);
-                out.start_file(name, options).map_err(|_| Damaged)?;
-                out.write_all(xml.as_bytes()).map_err(|_| Damaged)?;
-            }
-            None => out.raw_copy_file(file).map_err(|_| Damaged)?,
-        }
-    }
-    let mut added: Vec<(String, String)> = package.written.into_iter().collect();
-    added.sort();
-    for (name, xml) in added {
-        out.start_file(name, options).map_err(|_| Damaged)?;
-        out.write_all(xml.as_bytes()).map_err(|_| Damaged)?;
-    }
-    Ok(out.finish().map_err(|_| Damaged)?.into_inner())
+    let Package {
+        mut parts,
+        written,
+        removed,
+    } = package;
+    let bytes =
+        rewrite_zip(&mut parts.zip, written, |name| removed.contains(name)).map_err(|_| Damaged)?;
+    Ok((bytes, missing))
 }
 
 /// The attached file never changes: the edits make a new version of it, kept in the conversation
@@ -1260,12 +1225,7 @@ pub async fn edit_attached_presentation(
     edits: Vec<SlideEdit>,
 ) -> Result<PresentationVersion, SlideEditError> {
     tauri::async_runtime::spawn_blocking(move || {
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(presentation)
-            .map_err(|_| Damaged)?;
-        if bytes.len() as u64 > MAX_FILE_BYTES {
-            return Err(Damaged);
-        }
+        let bytes = decoded_file(&presentation, MAX_FILE_BYTES).ok_or(Damaged)?;
         let (written, missing) = new_version(&bytes, &edits)?;
         let text = presentation_text(&written, MAX_ATTACHED_TEXT).map_err(|_| Damaged)?;
         Ok(PresentationVersion {
@@ -1282,7 +1242,9 @@ pub async fn edit_attached_presentation(
 mod tests {
     use super::*;
     use crate::presentation::tests::sample_pptx;
-    use std::io::Read;
+    use std::io::{Read, Write};
+    use zip::write::SimpleFileOptions;
+    use zip::ZipWriter;
 
     const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
@@ -1337,8 +1299,10 @@ mod tests {
     }
 
     fn part(bytes: &[u8], name: &str) -> Option<String> {
-        let mut zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
-        read_part(&mut zip, name, MAX_PART_BYTES).unwrap()
+        open_pptx(bytes)
+            .unwrap()
+            .read(name, MAX_PART_BYTES)
+            .unwrap()
     }
 
     fn cover(title: &str, subtitle: &str) -> NewSlide {

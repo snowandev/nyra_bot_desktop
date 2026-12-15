@@ -2,6 +2,7 @@ import { i18n } from "@/shared/i18n/i18n";
 import { base64Of } from "@/shared/lib/base64";
 import { textBytes } from "@/shared/lib/format";
 import type { Attachment, CodeLanguage, Message } from "@/shared/types";
+import { isPresentationType } from "@/features/attachments/attachments";
 import { type CodeRuntimes, codeRuntimes, codeSpace } from "./codeStorage";
 import { LANGUAGE_NAMES } from "./programs";
 
@@ -28,7 +29,7 @@ const isText = (attachment: Attachment) =>
   attachment.kind === "text" && !attachment.workbook && !attachment.presentation;
 // Its text only: as "deck.pptx" a program would take it for the file and fail to open it
 const isPresentationText = (attachment: Attachment) =>
-  !attachment.presentation && /presentationml|ms-powerpoint/.test(attachment.mimeType);
+  !attachment.presentation && isPresentationType(attachment.mimeType);
 
 // What the file weighs; null when there's no file to give (an old PDF kept without its original, an audio, kept apart)
 function sizeOf(attachment: Attachment) {

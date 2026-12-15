@@ -9,16 +9,14 @@ pub mod table;
 use std::io::Cursor;
 
 use base64::Engine;
-use calamine::{
-    open_workbook_auto_from_rs, CellErrorType, Data, Range, Reader, SheetVisible, Sheets, Xlsx,
-};
+use calamine::{open_workbook_auto_from_rs, Data, Range, Reader, SheetVisible, Sheets, Xlsx};
 use serde::Serialize;
 use tauri::AppHandle;
 
 use crate::i18n::t;
-use crate::util::to_message;
+use crate::util::{decoded_file, extension_of, raw_body_text, to_message};
 use cells::{edit_workbook, CellEdit, EditError};
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 
 pub const SPREADSHEET_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xls", "ods"];
 
@@ -69,8 +67,7 @@ pub(crate) fn sheet_ranges(
 }
 
 pub fn is_spreadsheet(path: &str) -> bool {
-    path.rsplit_once('.')
-        .is_some_and(|(_, ext)| SPREADSHEET_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
+    SPREADSHEET_EXTENSIONS.contains(&extension_of(path).as_str())
 }
 
 /// "A" for 0, "Z" for 25, "AA" for 26
@@ -89,19 +86,6 @@ fn column_name(mut index: u32) -> String {
 
 fn cell_name(row: u32, column: u32) -> String {
     format!("{}{}", column_name(column), row + 1)
-}
-
-fn error_text(error: &CellErrorType) -> &'static str {
-    match error {
-        CellErrorType::Div0 => "#DIV/0!",
-        CellErrorType::NA => "#N/A",
-        CellErrorType::Name => "#NAME?",
-        CellErrorType::Null => "#NULL!",
-        CellErrorType::Num => "#NUM!",
-        CellErrorType::Ref => "#REF!",
-        CellErrorType::Value => "#VALUE!",
-        CellErrorType::GettingData => "#GETTING_DATA",
-    }
 }
 
 /// Dates as ISO, so they read the same whatever the file's format; whole numbers without ".0"
@@ -126,7 +110,8 @@ fn value_text(value: &Data) -> String {
             }
         }
         Data::DateTimeIso(s) | Data::DurationIso(s) => s.clone(),
-        Data::Error(error) => error_text(error).to_string(),
+        // As Excel writes them (#DIV/0!, #SPILL!…), including the kinds newer versions add
+        Data::Error(error) => error.to_string(),
     }
 }
 
@@ -317,13 +302,7 @@ pub fn workbook_view(
 }
 
 fn decode(workbook: &str) -> Result<Vec<u8>, EditError> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(workbook)
-        .map_err(|_| EditError::Damaged)?;
-    if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err(EditError::Damaged);
-    }
-    Ok(bytes)
+    decoded_file(workbook, MAX_FILE_BYTES).ok_or(EditError::Damaged)
 }
 
 #[derive(Serialize, Debug)]
@@ -453,16 +432,14 @@ pub async fn save_spreadsheet(
 /// An attached spreadsheet, as the raw request body so megabytes don't go through JSON
 #[tauri::command]
 pub async fn read_spreadsheet(request: Request<'_>) -> Result<String, String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(t("native.spreadsheet.notReceived"));
-    };
-    if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err(t("native.spreadsheet.tooBig"));
-    }
-    let bytes = bytes.clone();
-    tauri::async_runtime::spawn_blocking(move || workbook_text(&bytes, MAX_ATTACHED_TEXT))
-        .await
-        .map_err(|e| e.to_string())?
+    raw_body_text(
+        &request,
+        MAX_FILE_BYTES,
+        "native.spreadsheet.notReceived",
+        "native.spreadsheet.tooBig",
+        |bytes| workbook_text(bytes, MAX_ATTACHED_TEXT),
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -484,7 +461,14 @@ pub(crate) mod tests {
         assert_eq!(value_text(&Data::Float(10.0)), "10");
         assert_eq!(value_text(&Data::Float(1.5)), "1.5");
         assert_eq!(value_text(&Data::Bool(true)), "TRUE");
-        assert_eq!(value_text(&Data::Error(CellErrorType::Div0)), "#DIV/0!");
+        assert_eq!(
+            value_text(&Data::Error(calamine::CellErrorType::Div0)),
+            "#DIV/0!"
+        );
+        assert_eq!(
+            value_text(&Data::Error(calamine::CellErrorType::Spill)),
+            "#SPILL!"
+        );
         assert_eq!(table_safe("a|b\nc"), "a\\|b c");
     }
 

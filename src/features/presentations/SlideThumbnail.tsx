@@ -1,9 +1,9 @@
 import { MessageSquareText } from "lucide-react";
-import type { CSSProperties } from "react";
+import { type CSSProperties, memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useConversationImage } from "@/features/markdown/conversationImages";
 import { imageSrc } from "@/features/attachments/attachments";
-import type { PresentationLook, Slide, SlideBlock } from "./presentations";
+import { textOf, type PresentationLook, type Slide, type SlideBlock } from "./presentations";
 import { colorsOf, isVisual } from "./slideLayout";
 
 type Props = { slide: Slide; look: PresentationLook; n: number };
@@ -14,11 +14,12 @@ const SHOWN_ROWS = 4;
 const SHOWN_COLUMNS = 3;
 
 const fontOf = (font: string) => `"${font}", system-ui, sans-serif`;
-const textOf = (runs: { text: string }[]) => runs.map((r) => r.text).join("");
 
 function Visual({ block }: { block: SlideBlock }) {
   const { t } = useTranslation();
   const image = useConversationImage(block.kind === "image" ? block.name : undefined);
+  // A picture is megabytes of base64: its address is built once, not on every frame of the reply
+  const src = useMemo(() => (image?.data ? imageSrc(image) : null), [image]);
   if (block.kind === "table") {
     return (
       <span className="slide-thumb-table" aria-label={t("presentations.table", { rows: block.rows.length })}>
@@ -33,8 +34,8 @@ function Visual({ block }: { block: SlideBlock }) {
     );
   }
   if (block.kind !== "image") return null;
-  return image?.data ? (
-    <img className="slide-thumb-image" src={imageSrc(image)} alt={block.description} />
+  return src ? (
+    <img className="slide-thumb-image" src={src} alt={block.description} />
   ) : (
     <span className="slide-thumb-missing">{t("presentations.missingImage", { description: block.description || block.name })}</span>
   );
@@ -42,7 +43,14 @@ function Visual({ block }: { block: SlideBlock }) {
 
 // A slide as the .pptx draws it, small: the same layout and colors (slideLayout.ts), in the slide's fonts when the
 // computer has them
-export function SlideThumbnail({ slide, look, n }: Props) {
+// While a deck is written its slides are read again on every frame as new objects: a thumbnail draws again only when
+// what it shows changed
+export const SlideThumbnail = memo(
+  SlideThumbnailOf,
+  (a, b) => a.n === b.n && JSON.stringify(a.slide) === JSON.stringify(b.slide) && JSON.stringify(a.look) === JSON.stringify(b.look),
+);
+
+function SlideThumbnailOf({ slide, look, n }: Props) {
   const { t } = useTranslation();
   const colors = colorsOf(slide, look);
   const style = {

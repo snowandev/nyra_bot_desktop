@@ -7,7 +7,7 @@ import { errorMessage } from "@/shared/lib/errors";
 import { ConversationImagesContext } from "@/features/markdown/conversationImages";
 import type { PresentationSpec } from "./presentations";
 import { pptxOf } from "./pptxFile";
-import { savePresentation } from "./presentationStorage";
+import { savePresentation } from "@/features/attachments/presentationStorage";
 import { SlideThumbnail } from "./SlideThumbnail";
 
 type Props = {

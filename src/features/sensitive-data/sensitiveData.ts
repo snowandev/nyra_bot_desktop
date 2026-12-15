@@ -50,8 +50,17 @@ function isCardNumber(match: string) {
   return digits.length >= 13 && digits.length <= 19 && /^[3-6]/.test(digits) && passesLuhn(digits);
 }
 
+// A setting that is on or off, or empty: pass: true is a flag, not a password
+const NOT_A_SECRET = /^(?:true|false|null|none|nil|undefined|yes|no|on|off)$/i;
+
 const valueOf = (match: string) => match.split(/[:=]\s*["']?/).pop()?.replace(/["']$/, "") ?? "";
-const secretValue = (match: string) => !PLACEHOLDER.test(valueOf(match));
+const secretValue = (match: string) => {
+  const value = valueOf(match);
+  return !PLACEHOLDER.test(value) && !NOT_A_SECRET.test(value);
+};
+
+// What may come before a setting at the start of a line: a secret left in a comment is still one
+const COMMENTED = String.raw`(?:(?:#|\/\/|;|--|\*)[ \t]*)?`;
 
 // Order matters: an Anthropic key also looks like an OpenAI one, so the more specific one goes first
 const DETECTORS: Detector[] = [
@@ -65,27 +74,41 @@ const DETECTORS: Detector[] = [
   { kind: "key", label: "stripeKey", pattern: /\b[sr]k_live_[A-Za-z0-9]{20,}/g },
   { kind: "private-key", label: "privateKey", pattern: /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/g },
   {
-    // .env style: PASSWORD=…, DB_SECRET=…, API_KEY=…
+    // .env style: PASSWORD=…, DB_SECRET=…, API_KEY=…, DB_PASS=… (PASS only as a whole part: BYPASS_CACHE isn't one)
     kind: "password",
     label: "password",
-    pattern: /^[ \t]*(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY)[A-Z0-9_]*[ \t]*=[ \t]*["']?[^\s"']{6,}/gm,
+    pattern: new RegExp(
+      String.raw`^[ \t]*${COMMENTED}(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|(?<![A-Z0-9])PASS(?![A-Z0-9]))[A-Z0-9_]*[ \t]*=[ \t]*["']?[^\s"']{6,}`,
+      "gm",
+    ),
     accept: secretValue,
   },
   {
-    // Java .properties and YAML: mail.password=…, client_secret: …. The last part of the name has to be the secret
-    // (token.validitySeconds isn't one), and the value runs to the end of the line, so code (token = getToken()) isn't
+    // Java .properties and YAML: mail.password=…, client_secret: …, service.pass=…. The last part of the name has to be
+    // the secret (token.validitySeconds isn't one), and the value runs to the end of the line, so code
+    // (token = getToken()) isn't
+    kind: "password",
+    label: "password",
+    pattern: new RegExp(
+      String.raw`^[ \t]*${COMMENTED}(?:[A-Za-z0-9_-]+\.)*[A-Za-z0-9_-]*(?:password|passwd|pwd|(?<![a-z0-9])pass|secret|secret[_-]?key|access[_-]?key|token|api[_-]?key|private[_-]?key|credentials?)[ \t]*[:=][ \t]*[^\s"'#;(){},]{4,}(?=[ \t]*(?:#.*)?$)`,
+      "gim",
+    ),
+    accept: secretValue,
+  },
+  {
+    // A quoted value, as in JSON, YAML or code: "password": "…", secretKey = "…", dbPassword: "…". By the names
+    // settings take in code, never by words of one language
     kind: "password",
     label: "password",
     pattern:
-      /^[ \t]*(?:[A-Za-z0-9_-]+\.)*[A-Za-z0-9_-]*(?:password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key|credentials?)[ \t]*[:=][ \t]*[^\s"'#;(){},]{4,}(?=[ \t]*(?:#.*)?$)/gim,
+      /\b(?:[\w-]*?(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token)|pass|pwd)(?:[_-]?(?:key|value))?["']?[ \t]*[:=][ \t]*["'][^"'\s]{8,}["']/gi,
     accept: secretValue,
   },
   {
-    // A quoted value, as in JSON, YAML or code: "password": "…". By the names settings take in code, never by
-    // words of one language
+    // The password in an address: postgres://user:password@host. Only the password, so the rest stays readable
     kind: "password",
     label: "password",
-    pattern: /\b(?:password|passwd|secret|api[_-]?key|access[_-]?token)["']?[ \t]*[:=][ \t]*["'][^"'\s]{8,}["']/gi,
+    pattern: /(?<=\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s:/@]{3,}(?=@)/gi,
     accept: secretValue,
   },
   { kind: "card", label: "card", pattern: /\b\d(?:[ -]?\d){12,18}\b/g, accept: isCardNumber },

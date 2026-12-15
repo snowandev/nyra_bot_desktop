@@ -167,3 +167,38 @@ describe("hideSecrets", () => {
     expect(findSensitiveData(result.text, result.files)).toEqual([]);
   });
 });
+
+describe("secrets with less usual names, in comments and in addresses", () => {
+  const hidden = (text: string) => withSecretsHidden(text).text;
+
+  it("hides them", () => {
+    expect(hidden("manifest.service.pass=Tr0ub4dor3x")).toBe("manifest.service.pass=[hidden]");
+    expect(hidden("pass: Tr0ub4dor3x")).toBe("pass: [hidden]");
+    expect(hidden("DB_PASS=Tr0ub4dor3x")).toBe("DB_PASS=[hidden]");
+    expect(hidden('const secretKey = "Tr0ub4dor3xQ9";')).toBe('const secretKey = "[hidden]";');
+    expect(hidden('dbPassword: "Tr0ub4dor3xQ9"')).toBe('dbPassword: "[hidden]"');
+    expect(hidden("aws.secret_key=Tr0ub4dor3x")).toBe("aws.secret_key=[hidden]");
+    expect(hidden("# password: Tr0ub4dor3x")).toBe("# password: [hidden]");
+    expect(hidden("// DB_PASSWORD=Tr0ub4dor3x")).toBe("// DB_PASSWORD=[hidden]");
+    expect(hidden("  ; smtp.pass = Tr0ub4dor3x")).toBe("  ; smtp.pass = [hidden]");
+    expect(hidden("DATABASE_URL=postgres://marta:Tr0ub4dor3x@db.example.org/app")).toBe(
+      "DATABASE_URL=postgres://marta:[hidden]@db.example.org/app",
+    );
+  });
+
+  it("leaves flags, code and words that only contain the name", () => {
+    for (const text of [
+      "pass: true",
+      "smtp.pass=false",
+      "BYPASS_CACHE=enabled-always",
+      "compass.heading=north-east",
+      "token = getToken()",
+      "const secretKey = process.env.SECRET_KEY;",
+      'tokenizer = "bert-base-uncased"',
+      "# The password must be 8 characters long",
+      "https://example.org/docs@v2",
+      "postgres://localhost:5432/app",
+    ])
+      expect(hidden(text)).toBe(text);
+  });
+});

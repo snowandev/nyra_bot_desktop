@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useSheetVersions } from "@/features/attachments/useSheetVersions";
+import { useFileVersions } from "@/features/attachments/useFileVersions";
 import { type ChangeAction, useWorkspaceChanges } from "@/features/workspace/useWorkspaceChanges";
 import { useStableCallback } from "@/shared/hooks/useStableCallback";
 import type { Conversation, Message } from "@/shared/types";
@@ -34,23 +34,23 @@ export function useChatReviews(options: Options) {
     onFix: onFixChange,
     onAsk,
   });
-  const sheetVersions = useSheetVersions(settledMessages);
+  const fileVersions = useFileVersions(settledMessages);
   const changeAction = useStableCallback((index: number, id: string, action: ChangeAction) => {
     // The review takes the place of the Files panel next to the chat
     if (action === "review") {
       closeFilesPanel();
-      sheetVersions.close();
+      fileVersions.close();
     }
     void changes.act(index, id, action);
   });
   // A version of an attached spreadsheet opens in the same place as a proposed change
-  const viewSheetVersion = useStableCallback((id: string) => {
+  const viewFileVersion = useStableCallback((id: string) => {
     changes.close();
     closeFilesPanel();
-    sheetVersions.view(id);
+    fileVersions.view(id);
   });
-  const saveSheetVersion = useStableCallback(sheetVersions.save);
-  const openVersionId = sheetVersions.open?.version.id;
+  const saveFileVersion = useStableCallback(fileVersions.save);
+  const openVersionId = fileVersions.open?.version.id;
   const applyAllChanges = useStableCallback((index: number) => void changes.applyAll(index));
   const discardAllChanges = useStableCallback(changes.discardAll);
   const { busy: changesBusy, fixing: changesFixing, errors: changeErrors, open: openChangeAt } = changes;
@@ -59,7 +59,7 @@ export function useChatReviews(options: Options) {
     [changesBusy, changesFixing, changeErrors, openChangeAt],
   );
 
-  const isReviewing = !!changes.open || !!sheetVersions.open;
+  const isReviewing = !!changes.open || !!fileVersions.open;
   useEffect(() => {
     onReviewChange?.(isReviewing);
     // Leaving the conversation leaves no review open
@@ -67,7 +67,7 @@ export function useChatReviews(options: Options) {
   }, [isReviewing, onReviewChange]);
 
   function closeVersion() {
-    sheetVersions.close();
+    fileVersions.close();
     if (openVersionId) focusReviewButton(openVersionId);
   }
 
@@ -79,10 +79,10 @@ export function useChatReviews(options: Options) {
 
   return {
     changes,
-    sheetVersions,
+    fileVersions,
     changeAction,
-    viewSheetVersion,
-    saveSheetVersion,
+    viewFileVersion,
+    saveFileVersion,
     openVersionId,
     applyAllChanges,
     discardAllChanges,

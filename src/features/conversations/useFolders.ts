@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 import { errorMessage } from "@/shared/lib/errors";
 import { sortFolders } from "./folders";
-import { createFolder, deleteFolder, type Folder, listFolders, renameFolder } from "./folderStorage";
+import {
+  createFolder,
+  deleteFolder,
+  type Folder,
+  type FolderColor,
+  listFolders,
+  renameFolder,
+  setFolderColor,
+} from "./folderStorage";
 
 // The folders of the sidebar. Actions reject with the reason (in Spanish) so the editor can show it in place.
 export function useFolders() {
@@ -33,10 +41,15 @@ export function useFolders() {
     setFolders((list) => sortFolders(list.map((f) => (f.id === id ? { ...f, name: stored } : f))));
   }
 
+  async function setColor(id: string, color: FolderColor | null) {
+    await setFolderColor(id, color);
+    setFolders((list) => list.map((f) => (f.id === id ? { ...f, color } : f)));
+  }
+
   async function remove(id: string) {
     await deleteFolder(id);
     setFolders((list) => list.filter((f) => f.id !== id));
   }
 
-  return { folders, error, create, rename, remove };
+  return { folders, error, create, rename, setColor, remove };
 }

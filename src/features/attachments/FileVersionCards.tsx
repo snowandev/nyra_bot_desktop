@@ -1,11 +1,10 @@
 import { Download, Eye, Layers, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { slideChangesSummary } from "@/features/presentations/slideVersions";
-import { sheetsSummary } from "@/features/workspace/cellGrid";
-import type { SheetVersion } from "@/shared/types";
+import type { FileVersion } from "@/shared/types";
+import { versionSummary } from "./fileVersions";
 
 type Props = {
-  versions: SheetVersion[];
+  versions: FileVersion[];
   onView: (id: string) => void;
   onSave: (id: string) => void;
   // Open in the review panel right now
@@ -14,13 +13,13 @@ type Props = {
 
 // The versions a reply made of attached spreadsheets and presentations. Nothing was written to disk, so there is nothing to approve: the
 // border is solid from the start, and the user's attachment stays as it was.
-export function SheetVersionCards({ versions, onView, onSave, openId }: Props) {
+export function FileVersionCards({ versions, onView, onSave, openId }: Props) {
   const { t } = useTranslation();
   return (
     <section className="change-proposals" aria-label={t("attachments.versions.cards.label")}>
       <ul className="change-proposals-list">
         {versions.map((v) => {
-          const summary = (v.slides ? slideChangesSummary(v.slides) : sheetsSummary(v.cells)).join(", ");
+          const summary = versionSummary(v);
           if (v.error) {
             return (
               <li key={v.id}>

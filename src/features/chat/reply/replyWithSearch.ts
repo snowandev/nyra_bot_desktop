@@ -7,15 +7,14 @@ import {
   BROWSER_REQUESTS,
   closingTag,
   type BrowserRequest,
-  charsAfterLastOutputTag,
-  charsAfterLastRunTag,
-  charsAfterLastWorkspaceTag,
   type CommandAsked,
   isBrowserRequest,
   isScreenAction,
   isScreenRequest,
   isRunRequest,
   isWorkspaceTag,
+  lastOutputTagEnd,
+  lastRunTagEnd,
   readOutputRound,
   readReply,
   readRunRound,
@@ -167,6 +166,13 @@ const wrongTag = (kind: RequestKind): Message => ({
     `${tagged(kind, "…")}.\n</app-instructions>`,
 });
 
+// Every request but a skill's instructions, handing over to another model, or notes alone brings in text from outside
+function asksOutside(request: RequestKind, text: string) {
+  if (request === "skill" || request === "escalate") return false;
+  if (request !== "note") return true;
+  return readWorkspaceRound(text).requests.length > 0 || readRunRound(text).commands.length > 0;
+}
+
 // Reads of a command's output in one reply, at most this many: enough for a long output in parts
 const MAX_READS_PER_ROUND = 8;
 
@@ -229,9 +235,17 @@ const notesAsText = (text: string) =>
 
 // Answers, first searching the web when the user asked or the model decides it needs to (up to MAX_SEARCHES), and
 // loading the instructions of the skills the model asks for (up to MAX_SKILLS_PER_REPLY, one or several at a time)
+// Where each kind of request in a reply ends
+const tagEndsIn = (text: string) => ({
+  folder: readWorkspaceRound(text),
+  hasRuns: RUN_TAG_START.test(text),
+  run: lastRunTagEnd(text),
+  output: lastOutputTagEnd(text),
+});
+
 export async function replyWithSearch(
   options: Options,
-): Promise<{ usage: ChatUsage | undefined; received: boolean; escalated?: boolean }> {
+): Promise<{ usage: ChatUsage | undefined; received: boolean; escalated?: boolean; readOutside: boolean }> {
   const { chat, history, canSearch, forcedQuery, contextWindow, signal } = options;
   const { onText, onClearText, onProgress, onRecord, skillTurn, workspace, commands, onKeepText, onWaiting } = options;
   const { browser, transcription, tools, screen, tasks } = options;
@@ -266,7 +280,25 @@ export async function replyWithSearch(
     return true;
   }
 
-  if (canSearch && forcedQuery) turns.push(...(await web.run(forcedQuery)));
+  // It read text the user didn't write (a page, a file, a command's output, a tool's result): what it asks to remember
+  // from this reply waits for the user (replyOutcome)
+  let readOutside = false;
+
+  if (canSearch && forcedQuery) {
+    readOutside = true;
+    turns.push(...(await web.run(forcedQuery)));
+  }
+
+  // The requests the app answers with one message of its own: the browser, MCP tools, tasks, the screen and
+  // transcribing. Started only when called, so what was shown is kept first.
+  function actionFor(request: RequestKind, value: string, preface: string): (() => Promise<Message>) | null {
+    if (isBrowserRequest(request) && browser) return () => browser.run(request, value, preface);
+    if (request === "tool" && tools) return () => tools.run(value);
+    if (request === "tasks" && tasks) return () => tasks.run(value);
+    if (isScreenRequest(request) && screen) return () => screen.run(request, value);
+    if (request === "transcribe" && transcription) return () => transcription.run(value);
+    return null;
+  }
 
   for (;;) {
     const ended = commands?.takeFinished();
@@ -324,20 +356,25 @@ export async function replyWithSearch(
       onProgress([]);
       if (web.hasRecord()) onRecord(web.record());
     };
+    // Where the requests end only changes when a tag opens or closes, so the reply is read again only then: reading
+    // it whole on every word of a long program grew with the square of its length
+    let ends: ReturnType<typeof tagEndsIn> | null = null;
+    const after = (end: number | null) => (end === null ? 0 : text.length - end);
     const onToken = (token: string) => {
       text += token;
       if (state.kind === "request") {
-        if (isFolderRound() && charsAfterLastWorkspaceTag(text) > MAX_TEXT_AFTER_TAGS) {
-          const folderRound = readWorkspaceRound(text);
-          const hasRuns = RUN_TAG_START.test(text);
+        if (!ends || text.includes("nyra-", Math.max(0, text.length - token.length - LONGEST_OPEN_TAG))) {
+          ends = tagEndsIn(text);
+        }
+        if (isFolderRound() && after(ends.folder.end) > MAX_TEXT_AFTER_TAGS) {
           // A long text after requests answers results it hasn't seen; after notes alone it is the answer itself,
           // shown as it arrives and never cut, unless commands follow the notes
-          if (hasRuns && charsAfterLastRunTag(text) > MAX_TEXT_AFTER_TAGS) round.abort();
-          else if (!hasRuns && folderRound.requests.length > 0) round.abort();
-          else if (!hasRuns) showAfterNotes(folderRound.end);
+          if (ends.hasRuns && after(ends.run) > MAX_TEXT_AFTER_TAGS) round.abort();
+          else if (!ends.hasRuns && ends.folder.requests.length > 0) round.abort();
+          else if (!ends.hasRuns) showAfterNotes(ends.folder.end);
         }
-        if (isRunRound() && charsAfterLastRunTag(text) > MAX_TEXT_AFTER_TAGS) round.abort();
-        if (isOutputRound() && charsAfterLastOutputTag(text) > MAX_TEXT_AFTER_TAGS) round.abort();
+        if (isRunRound() && after(ends.run) > MAX_TEXT_AFTER_TAGS) round.abort();
+        if (isOutputRound() && after(ends.output) > MAX_TEXT_AFTER_TAGS) round.abort();
         return;
       }
       // An answer stays one until a tag starts in the new text; the overlap keeps a tag still being written in view
@@ -428,13 +465,16 @@ export async function replyWithSearch(
       signal.removeEventListener("abort", stopRound);
     }
 
+    if (state.kind === "request" && asksOutside(state.request, text)) readOutside = true;
+    const action = state.kind === "request" ? actionFor(state.request, state.value, state.preface) : null;
+
     // Before answering, so nothing of the main model's work is left half done
     if (state.kind === "request" && state.request === "escalate") {
-      return { usage, received: false, escalated: true };
+      return { usage, received: false, escalated: true, readOutside };
     }
     if (state.kind === "request" && isWorkspaceTag(state.request) && workspace) {
       // Notes or reads first and commands after: the commands are asked for too, never taken for the answer
-      if ((commands?.canRun() || commands?.canRunCode()) && readRunRound(text).commands.length > 0) {
+      if (commands && asksToRun(commands, text)) {
         await runCommandsRound(commands);
         continue;
       }
@@ -453,7 +493,7 @@ export async function replyWithSearch(
         startAnswer();
         onText(folderRound.rest.slice(shownAfterNotes));
         if (await continueAfterBackground(text)) continue;
-        return { usage, received: true };
+        return { usage, received: true, readOutside };
       }
     } else if (isRunRound() && commands) {
       await runCommandsRound(commands);
@@ -467,7 +507,7 @@ export async function replyWithSearch(
       continue;
     } else if (isOutputRound() && commands) {
       // Commands asked for after the reads go too, with the reads' results
-      if ((commands.canRun() || commands.canRunCode()) && readRunRound(text).commands.length > 0) {
+      if (asksToRun(commands, text)) {
         await runCommandsRound(commands);
         continue;
       }
@@ -478,41 +518,13 @@ export async function replyWithSearch(
         outputReads(commands, text) ?? commands.read("output", ""),
       );
       continue;
-    } else if (state.kind === "request" && isBrowserRequest(state.request) && browser) {
+    } else if (state.kind === "request" && action) {
       keepShown();
       onWaiting?.();
-      const result = await browser.run(state.request, state.value, state.preface);
+      const result = await action();
       throwIfStopped(signal);
+      afterAction = isScreenRequest(state.request) && isScreenAction(state.request);
       turns.push({ role: "assistant", content: withPreface(tagged(state.request, state.value)) }, result);
-      continue;
-    } else if (state.kind === "request" && state.request === "tool" && tools) {
-      keepShown();
-      onWaiting?.();
-      const result = await tools.run(state.value);
-      throwIfStopped(signal);
-      turns.push({ role: "assistant", content: withPreface(tagged("tool", state.value)) }, result);
-      continue;
-    } else if (state.kind === "request" && state.request === "tasks" && tasks) {
-      keepShown();
-      onWaiting?.();
-      const result = await tasks.run(state.value);
-      throwIfStopped(signal);
-      turns.push({ role: "assistant", content: withPreface(tagged("tasks", state.value)) }, result);
-      continue;
-    } else if (state.kind === "request" && isScreenRequest(state.request) && screen) {
-      keepShown();
-      onWaiting?.();
-      const result = await screen.run(state.request, state.value);
-      throwIfStopped(signal);
-      afterAction = isScreenAction(state.request);
-      turns.push({ role: "assistant", content: withPreface(tagged(state.request, state.value)) }, result);
-      continue;
-    } else if (state.kind === "request" && state.request === "transcribe" && transcription) {
-      keepShown();
-      onWaiting?.();
-      const result = await transcription.run(state.value);
-      throwIfStopped(signal);
-      turns.push({ role: "assistant", content: withPreface(tagged("transcribe", state.value)) }, result);
       continue;
     } else if (state.kind === "request" && state.request === "search") {
       keepShown();
@@ -596,6 +608,10 @@ export async function replyWithSearch(
     }
     if (!answerStarted && web.hasRecord()) onRecord(web.record());
     onProgress([]);
-    return { usage, received: shown > 0 || continuing };
+    return { usage, received: shown > 0 || continuing, readOutside };
   }
 }
+
+// Commands asked for in the same reply as folder requests or reads of output go too
+const asksToRun = (commands: NonNullable<Options["commands"]>, text: string) =>
+  (commands.canRun() || commands.canRunCode()) && readRunRound(text).commands.length > 0;

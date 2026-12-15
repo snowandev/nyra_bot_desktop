@@ -2,13 +2,52 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::i18n::t_with;
+use base64::Engine;
+
+use crate::i18n::{t, t_with};
+use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 /// Commands return their errors as text the frontend can show.
 pub fn to_message(error: impl ToString) -> String {
     error.to_string()
+}
+
+/// "Informe.PPTX" → "pptx"; empty when the name has none
+pub fn extension_of(path: &str) -> String {
+    path.rsplit_once('.')
+        .map(|(_, ext)| ext.to_lowercase())
+        .unwrap_or_default()
+}
+
+/// A file sent as the raw request body, so megabytes don't go through JSON, turned into text off the async threads.
+/// The two keys are the messages for a body that isn't a file and for one over max_bytes.
+pub async fn raw_body_text(
+    request: &Request<'_>,
+    max_bytes: u64,
+    not_received: &str,
+    too_big: &str,
+    to_text: impl FnOnce(&[u8]) -> Result<String, String> + Send + 'static,
+) -> Result<String, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(t(not_received));
+    };
+    if bytes.len() as u64 > max_bytes {
+        return Err(t(too_big));
+    }
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || to_text(&bytes))
+        .await
+        .map_err(to_message)?
+}
+
+/// A file the frontend sent as base64; None when it isn't base64 or is over max_bytes
+pub fn decoded_file(base64: &str, max_bytes: u64) -> Option<Vec<u8>> {
+    base64::engine::general_purpose::STANDARD
+        .decode(base64)
+        .ok()
+        .filter(|bytes| bytes.len() as u64 <= max_bytes)
 }
 
 /// A relative path as plain names joined by "/", the way the frontend and the database name files. None for "..", an

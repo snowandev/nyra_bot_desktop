@@ -1,0 +1,519 @@
+/* A sidebar folder's home (FolderHome): the folder drawn as one, a tab and a cover in its color with the composer
+   inside, and below its conversations and files */
+
+.folder-home {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.folder-home + .disclaimer {
+  padding: 0 24px 18px;
+}
+
+.folder-home-column {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 26px 34px 40px;
+}
+
+.folder-home-tab {
+  position: relative;
+  top: 1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 16px 0 14px;
+  border-radius: 14px 14px 0 0;
+  background: var(--folder-tint-strong);
+  color: var(--folder);
+  font-family: var(--font-app);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.folder-home-cover {
+  position: relative;
+  overflow: hidden;
+  padding: 22px 24px;
+  border-radius: 0 20px 20px 20px;
+  background: var(--folder-tint-strong);
+}
+
+/* A soft light in the corner, in the folder's color. First in the cover and without a stacking context of its own,
+   so the cover's menu opens above the composer instead of under it */
+.folder-home-cover::before {
+  content: "";
+  position: absolute;
+  top: -60px;
+  right: -40px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--folder-rgb), 0.22), transparent 70%);
+  pointer-events: none;
+}
+
+.folder-home-cover > * {
+  position: relative;
+}
+
+.folder-home-cover-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.folder-home-cover-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.folder-home-cover-head .conversation-menu-trigger {
+  opacity: 1;
+}
+
+.folder-home-heading h1 {
+  margin: 0;
+  font-family: var(--font-app);
+  font-size: calc(28px * var(--font-scale));
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.folder-home-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  color: var(--text-soft);
+  font-family: var(--font-app);
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 700;
+}
+
+.folder-home-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.folder-home-meta svg {
+  color: var(--folder);
+}
+
+.folder-home-error {
+  margin: -8px 0 12px;
+  color: var(--danger);
+  font-size: calc(13px * var(--font-scale));
+}
+
+/* Nyra is answering elsewhere: why the composer waits, and where */
+.folder-home-busy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--accent-tint);
+  font-family: var(--font-app);
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 700;
+}
+
+.folder-home-busy > svg {
+  color: var(--accent);
+}
+
+.folder-home-busy p {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+}
+
+.folder-home-busy .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.folder-home-destination {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 8px 4px 0;
+  color: var(--text-soft);
+  font-family: var(--font-app);
+  font-size: calc(12.5px * var(--font-scale));
+  font-weight: 700;
+}
+
+.folder-home-destination svg {
+  flex-shrink: 0;
+  color: var(--folder);
+}
+
+.folder-home-destination b {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Below the cover: its conversations, and at its side the drawer with its files. The container is only this part:
+   one around the cover would hold the "⋯" menu, which is fixed to the window, inside the cover and cut it. */
+.folder-home-columns {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 30px;
+  align-items: start;
+  margin-top: 30px;
+}
+
+@container (max-width: 700px) {
+  .folder-home-columns > * {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1000px) {
+  .folder-home-column {
+    padding: 18px 18px 32px;
+  }
+
+  .folder-home-cover {
+    padding: 18px;
+  }
+
+  .folder-home-heading h1 {
+    font-size: calc(23px * var(--font-scale));
+  }
+}
+
+.folder-home-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.folder-home-section-head h2 {
+  margin: 0;
+  font-family: var(--font-app);
+  font-size: calc(16px * var(--font-scale));
+  font-weight: 900;
+}
+
+.folder-home-section-count {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 800;
+}
+
+.folder-home-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 220px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.folder-home-search:focus-within {
+  border-color: var(--accent-line);
+}
+
+.folder-home-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: calc(13px * var(--font-scale));
+  outline: none;
+}
+
+.folder-home-group h3 {
+  margin: 16px 0 6px 2px;
+  color: var(--text-muted);
+  font-family: var(--font-app);
+  font-size: calc(11.5px * var(--font-scale));
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.folder-home-group:first-of-type h3 {
+  margin-top: 4px;
+}
+
+.folder-home-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-home-conversation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 14px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.folder-home-conversation:hover {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.folder-home-conversation-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--font-app);
+  font-size: calc(15px * var(--font-scale));
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.folder-home-conversation-when,
+.folder-home-conversation-busy {
+  grid-column: 2;
+  grid-row: 1;
+  padding-top: 2px;
+  font-family: var(--font-app);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.folder-home-conversation-when {
+  color: var(--text-muted);
+}
+
+.folder-home-conversation-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.folder-home-conversation-preview {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-family: var(--font-chat);
+  font-size: calc(13px * var(--font-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-home-note {
+  margin: 10px 2px;
+  color: var(--text-soft);
+  font-size: calc(13.5px * var(--font-scale));
+}
+
+.folder-home-more {
+  margin: 8px 0 0 2px;
+}
+
+/* The drawer: the files attached in its conversations */
+.folder-home-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.folder-home-card {
+  padding: 14px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.folder-home-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-family: var(--font-app);
+  font-size: calc(14px * var(--font-scale));
+  font-weight: 900;
+}
+
+.folder-home-card h2 svg {
+  color: var(--folder);
+}
+
+.folder-home-card h2 .folder-home-section-count {
+  margin-left: auto;
+}
+
+.folder-home-card > p {
+  margin: 6px 0 0;
+  color: var(--text-soft);
+  font-size: calc(12.5px * var(--font-scale));
+  line-height: 1.5;
+}
+
+.folder-home-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-home-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.folder-home-file:hover {
+  background: var(--folder-tint);
+}
+
+.folder-home-file-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--folder-tint);
+  color: var(--folder);
+}
+
+.folder-home-file-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.folder-home-file-text b,
+.folder-home-file-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-home-file-text b {
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 800;
+}
+
+.folder-home-file-text span {
+  color: var(--text-muted);
+  font-size: calc(11.5px * var(--font-scale));
+}
+
+/* An empty folder: where it starts, with ideas that fill the composer */
+.folder-home-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 26px 20px 24px;
+  border: 1.5px dashed var(--folder-line);
+  border-radius: 18px;
+  text-align: center;
+}
+
+.folder-home-empty-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--folder);
+}
+
+.folder-home-empty-art > :last-child {
+  position: absolute;
+  top: 26px;
+}
+
+.folder-home-empty h2 {
+  margin: 12px 0 4px;
+  font-family: var(--font-app);
+  font-size: calc(18px * var(--font-scale));
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+
+.folder-home-empty > p {
+  max-width: 420px;
+  margin: 0 0 14px;
+  color: var(--text-soft);
+  font-size: calc(13.5px * var(--font-scale));
+}
+
+.folder-home-ideas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.folder-home-ideas button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-chat);
+  font-size: calc(13.5px * var(--font-scale));
+  text-align: left;
+}
+
+.folder-home-ideas button:hover {
+  border-color: var(--folder-line);
+}
+
+.folder-home-ideas svg {
+  flex-shrink: 0;
+  color: var(--folder);
+}

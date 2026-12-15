@@ -5,7 +5,7 @@ import { documentAttachmentsAt, documentAttachmentsOf } from "@/features/documen
 import { i18n } from "@/shared/i18n/i18n";
 import { formatBytes, textBytes } from "@/shared/lib/format";
 import { MAX_ATTACHED_PDF_IMAGES, isPasswordError, isPdf, type ReadPdfOptions, readPdf } from "./pdf";
-import { latestOfEachLineage, lineageOf } from "./sheetVersions";
+import { latestOfEachLineage, lineageOf } from "./fileVersions";
 import { readPresentation } from "./presentationStorage";
 import { readSpreadsheet } from "./spreadsheetStorage";
 import { domainOf } from "@/shared/lib/links";
@@ -34,6 +34,9 @@ const PRESENTATION_TYPES: Record<string, string> = {
   ppsx: "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
   potx: "application/vnd.openxmlformats-officedocument.presentationml.template",
 };
+// By MIME type, also an attachment kept without its file, and the older .ppt and .xls
+export const isPresentationType = (mimeType: string) => /presentationml|ms-powerpoint/.test(mimeType);
+export const isSpreadsheetType = (mimeType: string) => /spreadsheet|ms-excel|text\/csv/.test(mimeType);
 const PDF_TYPE = "application/pdf";
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
@@ -248,9 +251,9 @@ export function referencedAttachments(message: Message, byId: Map<string, Attach
 
 // Turns references into real attachments, so the model receives the file as if it had been attached again
 export function withReferencedFiles(messages: Message[]): Message[] {
-  if (!messages.some((m) => m.references?.length)) return withLatestSheetVersions(messages);
+  if (!messages.some((m) => m.references?.length)) return withLatestFileVersions(messages);
   const byId = attachmentsById(messages);
-  return withLatestSheetVersions(
+  return withLatestFileVersions(
     messages.map((m) => {
       const referenced = referencedAttachments(m, byId);
       return referenced.length > 0 ? { ...m, attachments: [...(m.attachments ?? []), ...referenced] } : m;
@@ -260,7 +263,7 @@ export function withReferencedFiles(messages: Message[]): Message[] {
 
 // Of an attached spreadsheet or presentation, only its latest version goes to the model, which makes the next changes on it; the
 // earlier ones would only fill the context
-function withLatestSheetVersions(messages: Message[]): Message[] {
+function withLatestFileVersions(messages: Message[]): Message[] {
   if (!messages.some((m) => m.attachments?.some((a) => a.version))) return messages;
   const latest = latestOfEachLineage(messages);
   const superseded = (a: Attachment) => !!(a.workbook || a.presentation) && latest.get(lineageOf(a)) !== a;
@@ -307,7 +310,7 @@ const GENERIC_LABELS: Record<string, () => string> = {
   txt: () => i18n.t("attachments.types.text"),
 };
 
-export function fileTypeOf(attachment: Attachment) {
+export function fileTypeOf(attachment: Pick<Attachment, "name" | "kind" | "mimeType" | "url">) {
   if (attachment.url) return { label: i18n.t("attachments.types.webPage"), color: "var(--info)", ext: "" };
   const ext = extensionOf(attachment.name);
   if (attachment.kind === "image") {

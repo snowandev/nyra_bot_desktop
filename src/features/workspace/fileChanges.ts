@@ -211,7 +211,7 @@ function find(lines: string[], wanted: string[], from: number) {
 }
 
 // The lines a block puts in place of what it finds
-export const addedLinesOf = (block: ChangeBlock) => (block.replace || block.blankLine ? block.replace.split("\n") : []);
+const addedLinesOf = (block: ChangeBlock) => (block.replace || block.blankLine ? block.replace.split("\n") : []);
 
 // The file with the blocks applied in order, or the first block that doesn't match it. A model may get trailing
 // spaces wrong; anything else has to be as it is in the file.

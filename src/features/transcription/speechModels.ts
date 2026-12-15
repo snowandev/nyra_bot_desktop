@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { errorMessage } from "@/shared/lib/errors";
+import { createListeners } from "@/shared/lib/listeners";
 import {
   addSpeechModelFromFolder,
   addSpeechModelFromHuggingFace,
@@ -22,18 +23,17 @@ type SpeechModelsState = {
 };
 
 let state: SpeechModelsState = { status: null, adding: null, error: null };
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 // Stopped by the user: its end isn't an error to show
 let cancelling = false;
 
 function set(change: Partial<SpeechModelsState>) {
   state = { ...state, ...change };
-  listeners.forEach((listener) => listener());
+  listeners.notify();
 }
 
 const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return listeners.subscribe(listener);
 };
 
 export async function refreshSpeechModels() {

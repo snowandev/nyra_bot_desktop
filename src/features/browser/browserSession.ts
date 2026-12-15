@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { errorMessage } from "@/shared/lib/errors";
 import { decisionStore } from "@/shared/lib/decisions";
 import { browserClose, browserStart, onBrowserClosed, onBrowserPage } from "./browserStorage";
+import { createListeners } from "@/shared/lib/listeners";
 
 // What Nyra asks before going on: to open the browser, to act in one the user opened, or to reach an address of this
 // computer or its network
@@ -33,7 +34,7 @@ const localAllowed = new Set<string>();
 const closes = new Map<string, number>();
 // Replies waiting for the user to give the browser back
 const waiting = new Map<string, (() => void)[]>();
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 let listening = false;
 
 const EMPTY_VIEW: BrowserView = {
@@ -48,7 +49,7 @@ const EMPTY_VIEW: BrowserView = {
 
 function update(conversationId: string, change: Partial<BrowserView>) {
   views.set(conversationId, { ...(views.get(conversationId) ?? EMPTY_VIEW), ...change });
-  listeners.forEach((listener) => listener());
+  listeners.notify();
 }
 
 function ended(conversationId: string) {
@@ -62,7 +63,7 @@ function ended(conversationId: string) {
 
 function forget(conversationId: string) {
   if (!views.delete(conversationId)) return;
-  listeners.forEach((listener) => listener());
+  listeners.notify();
 }
 
 function release(conversationId: string) {
@@ -86,8 +87,7 @@ function listen() {
 
 const subscribe = (listener: () => void) => {
   listen();
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return listeners.subscribe(listener);
 };
 
 export const viewOf = (conversationId: string) => views.get(conversationId) ?? null;

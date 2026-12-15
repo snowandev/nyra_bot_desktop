@@ -9,7 +9,7 @@ import type { WorkspaceStep } from "@/features/workspace/workspaceTools";
 // reads the lines of its tag.
 
 // Enough for a request with many independent parts; more would mostly wait in the model's queue
-export const MAX_TASKS = 10;
+const MAX_TASKS = 10;
 
 // Words a report may take in the turn that brings them all back; the task is asked for less
 const REPORT_WORDS = 400;
@@ -38,7 +38,7 @@ export function tasksPrompt(skillNames: string[]) {
   ].join("\n");
 }
 
-export type TaskAsked = { instruction: string; skill?: string };
+type TaskAsked = { instruction: string; skill?: string };
 
 // The tag's lines: a list marker is dropped, and a line that starts with the name of one of the user's skills and a
 // colon follows that skill

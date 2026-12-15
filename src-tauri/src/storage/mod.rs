@@ -145,25 +145,36 @@ impl Database {
         command_outputs::delete_unused(&transaction, id, &runs).map_err(to_message)?;
         search::keep_attachments(&transaction, id, &used).map_err(to_message)?;
         search::index_messages(&transaction, id, &data).map_err(to_message)?;
+        let (last_role, last_text) = folders::last_message(&data);
         let data = data.to_string();
         match origin {
             // Any save from the app means the conversation changed here, which matters if it was imported.
             // A re-import keeps a title the user chose (renamed).
             Origin::App => transaction.execute(
-                "INSERT INTO conversations (id, title, updated_at, data, edited, project_id)
-                 VALUES (?1, ?2, ?3, ?4, 1, ?5)
+                "INSERT INTO conversations (id, title, updated_at, data, edited, project_id, last_role, last_text)
+                 VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6, ?7)
                  ON CONFLICT(id) DO UPDATE SET title = ?2, updated_at = ?3, data = ?4, edited = 1,
-                     project_id = COALESCE(?5, project_id)",
-                params![id, title, updated_at, data, project_id],
+                     project_id = COALESCE(?5, project_id), last_role = ?6, last_text = ?7",
+                params![id, title, updated_at, data, project_id, last_role, last_text],
             ),
             Origin::Import { message_count } => transaction.execute(
-                "INSERT INTO conversations (id, title, updated_at, data, edited, imported_count, project_id)
-                 VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)
+                "INSERT INTO conversations
+                     (id, title, updated_at, data, edited, imported_count, project_id, last_role, last_text)
+                 VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?8)
                  ON CONFLICT(id) DO UPDATE SET
                      title = CASE WHEN renamed THEN title ELSE ?2 END,
                      updated_at = ?3, data = ?4, edited = 0, imported_count = ?5,
-                     project_id = COALESCE(?6, project_id)",
-                params![id, title, updated_at, data, message_count as i64, project_id],
+                     project_id = COALESCE(?6, project_id), last_role = ?7, last_text = ?8",
+                params![
+                    id,
+                    title,
+                    updated_at,
+                    data,
+                    message_count as i64,
+                    project_id,
+                    last_role,
+                    last_text
+                ],
             ),
         }
         .map_err(to_message)?;
@@ -337,6 +348,20 @@ pub async fn list_conversations(db: State<'_, Database>) -> Result<Vec<Conversat
         })?;
         rows.collect()
     })
+}
+
+/// One attachment of a saved conversation, as JSON: a folder's home opens it without loading the conversation
+#[tauri::command]
+pub async fn load_attachment(
+    app: AppHandle,
+    conversation_id: String,
+    id: String,
+) -> Result<Option<String>, String> {
+    workspace::blocking(move || {
+        app.state::<Database>()
+            .with(|c| attachments::stored(c, &conversation_id, &id))
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -612,6 +637,76 @@ mod tests {
             .with(|c| c.query_row("SELECT COUNT(*) FROM command_outputs", [], |row| row.get(0)))
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn upgrading_to_19_lists_the_last_message_and_the_files_of_existing_conversations() {
+        let connection = Connection::open_in_memory().unwrap();
+        migrate(&connection).unwrap();
+        // As a version 18 database left them: without the columns version 19 adds
+        connection
+            .execute_batch(
+                "ALTER TABLE conversations DROP COLUMN last_role;
+                 ALTER TABLE conversations DROP COLUMN last_text;
+                 ALTER TABLE attachments DROP COLUMN name;
+                 ALTER TABLE attachments DROP COLUMN kind;
+                 ALTER TABLE attachments DROP COLUMN mime_type;
+                 ALTER TABLE attachments DROP COLUMN page;
+                 ALTER TABLE attachments DROP COLUMN derived;
+                 PRAGMA user_version = 18;",
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO conversations (id, title, updated_at, data) VALUES ('c', 'Ranas', 1, ?1)",
+                params![r#"{"messages":[{"role":"user","content":"mira","attachments":[{"id":"img"}]},
+                    {"role":"assistant","content":"Es una rana de cristal."}]}"#],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO attachments (conversation_id, id, data) VALUES ('c', 'img', ?1)",
+                params![IMAGE],
+            )
+            .unwrap();
+        migrate(&connection).unwrap();
+        let (role, text): (Option<String>, Option<String>) = connection
+            .query_row(
+                "SELECT last_role, last_text FROM conversations WHERE id = 'c'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(role.as_deref(), Some("assistant"));
+        assert_eq!(text.as_deref(), Some("Es una rana de cristal."));
+        let (name, kind): (Option<String>, Option<String>) = connection
+            .query_row(
+                "SELECT name, kind FROM attachments WHERE id = 'img'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(name.as_deref(), Some("foto.png"));
+        assert_eq!(kind.as_deref(), Some("image"));
+    }
+
+    #[test]
+    fn saving_keeps_the_last_message_for_the_folder_home() {
+        let db = in_memory();
+        db.save("c", "t", &conversation_with(IMAGE)).unwrap();
+        let (role, text, file): (Option<String>, Option<String>, Option<String>) = db
+            .with(|c| {
+                c.query_row(
+                    "SELECT last_role, last_text, (SELECT name FROM attachments WHERE conversation_id = 'c')
+                     FROM conversations WHERE id = 'c'",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+            })
+            .unwrap();
+        assert_eq!(role.as_deref(), Some("assistant"));
+        assert_eq!(text.as_deref(), Some("vale"));
+        assert_eq!(file.as_deref(), Some("foto.png"));
     }
 
     #[test]

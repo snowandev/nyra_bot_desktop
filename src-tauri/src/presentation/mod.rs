@@ -9,13 +9,16 @@ mod style;
 use std::collections::HashMap;
 use std::io::Cursor;
 
-use quick_xml::events::{BytesStart, Event};
+use quick_xml::events::Event;
 use quick_xml::Reader;
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 use zip::ZipArchive;
 
 use crate::i18n::t;
-use crate::ooxml::{attribute, entity, local, read_part};
+use crate::ooxml::{
+    attribute, entity, relationship_attribute, relationships, rels_path, Parts, Relationships,
+};
+use crate::util::{extension_of, raw_body_text};
 use style::{look_of, read_theme, slide_heading, slide_size, style_block, Look};
 
 /// .pptx and its kin with macros, as a show and as a template: the same parts inside
@@ -29,71 +32,23 @@ pub const MAX_ATTACHED_TEXT: usize = 1024 * 1024;
 pub const MAX_FOLDER_TEXT: usize = 4 * 1024 * 1024;
 /// One slide's XML, unpacked; a real one never comes near this
 const MAX_PART_BYTES: u64 = 32 * 1024 * 1024;
+/// All the parts read from one file, unpacked; far more than a real presentation's XML
+const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
+
+pub type Pptx<'a> = Parts<Cursor<&'a [u8]>>;
+
+pub fn open_pptx(bytes: &[u8]) -> Option<Pptx<'_>> {
+    ZipArchive::new(Cursor::new(bytes))
+        .ok()
+        .map(|zip| Parts::new(zip, MAX_UNPACKED_BYTES))
+}
 
 const PRESENTATION: &str = "ppt/presentation.xml";
 const PRESENTATION_RELS: &str = "ppt/_rels/presentation.xml.rels";
 
 pub fn is_presentation(path: &str) -> bool {
-    path.rsplit_once('.')
-        .is_some_and(|(_, ext)| PRESENTATION_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
+    PRESENTATION_EXTENSIONS.contains(&extension_of(path).as_str())
 }
-
-/// A relationship's target as a part name: relative to the folder of the part that names it, or from the root
-fn resolve(dir: &str, target: &str) -> String {
-    if let Some(absolute) = target.strip_prefix('/') {
-        return absolute.to_string();
-    }
-    let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
-    for piece in target.split('/') {
-        match piece {
-            ".." => {
-                parts.pop();
-            }
-            "." | "" => {}
-            piece => parts.push(piece),
-        }
-    }
-    parts.join("/")
-}
-
-/// Each relationship of a part, by its id: its type and the part it points to
-fn relationships(xml: &str, dir: &str) -> Result<HashMap<String, (String, String)>, ()> {
-    let mut found = HashMap::new();
-    let mut reader = Reader::from_str(xml);
-    loop {
-        match reader.read_event().map_err(|_| ())? {
-            Event::Eof => break,
-            Event::Empty(e) | Event::Start(e) if e.local_name().as_ref() == "Relationship" => {
-                if let (Some(id), Some(target)) = (attribute(&e, "Id"), attribute(&e, "Target")) {
-                    let kind = attribute(&e, "Type").unwrap_or_default();
-                    found.insert(id, (kind, resolve(dir, &target)));
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(found)
-}
-
-/// The relationship id of a slide in the presentation's list: in the relationships namespace, whatever prefix the
-/// file gives it, and not the slide's own numeric "id"
-fn relationship_id(element: &BytesStart) -> Option<String> {
-    element
-        .attributes()
-        .with_checks(false)
-        .flatten()
-        .find(|a| {
-            let key: &str = a.key.as_ref();
-            key.contains(':') && local(key) == "id"
-        })
-        .and_then(|a| {
-            a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
-                .ok()
-                .map(|v| v.into_owned())
-        })
-}
-
-type Relationships = HashMap<String, (String, String)>;
 
 /// The slides' parts in the order the presentation shows them, which needn't be their file names' order
 fn slide_parts(presentation: &str, targets: &Relationships) -> Result<Vec<String>, ()> {
@@ -103,7 +58,8 @@ fn slide_parts(presentation: &str, targets: &Relationships) -> Result<Vec<String
         match reader.read_event().map_err(|_| ())? {
             Event::Eof => break,
             Event::Empty(e) | Event::Start(e) if e.local_name().as_ref() == "sldId" => {
-                if let Some((_, part)) = relationship_id(&e).and_then(|id| targets.get(&id)) {
+                let id = relationship_attribute(&e, "id");
+                if let Some((_, part)) = id.and_then(|id| targets.get(&id)) {
                     slides.push(part.clone());
                 }
             }
@@ -231,9 +187,9 @@ fn in_notes(placeholder: Option<&str>) -> bool {
 }
 
 /// A part's relationships, from the .rels file beside it ("ppt/slides/_rels/slide1.xml.rels")
-fn relationships_of(zip: &mut ZipArchive<Cursor<&[u8]>>, part: &str) -> Relationships {
-    let (dir, name) = part.rsplit_once('/').unwrap_or(("", part));
-    read_part(zip, &format!("{dir}/_rels/{name}.rels"), MAX_PART_BYTES)
+fn relationships_of(zip: &mut Pptx, part: &str) -> Relationships {
+    let dir = part.rsplit_once('/').map_or("", |(dir, _)| dir);
+    zip.read(&rels_path(part), MAX_PART_BYTES)
         .ok()
         .flatten()
         .and_then(|rels| relationships(&rels, dir).ok())
@@ -250,8 +206,8 @@ fn target_of(rels: &Relationships, kind: &str) -> Option<String> {
 }
 
 /// A part's look (style.rs), with its relationships to name its pictures
-fn look_at(zip: &mut ZipArchive<Cursor<&[u8]>>, part: &str) -> Option<Look> {
-    let xml = read_part(zip, part, MAX_PART_BYTES).ok().flatten()?;
+fn look_at(zip: &mut Pptx, part: &str) -> Option<Look> {
+    let xml = zip.read(part, MAX_PART_BYTES).ok().flatten()?;
     Some(look_of(&xml, &relationships_of(zip, part)))
 }
 
@@ -259,11 +215,13 @@ fn look_at(zip: &mut ZipArchive<Cursor<&[u8]>>, part: &str) -> Option<Look> {
 /// speaker notes. Past max_chars the rest is cut, saying so.
 pub fn presentation_text(bytes: &[u8], max_chars: usize) -> Result<String, String> {
     let cant_open = || t("native.presentation.cantOpen");
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| cant_open())?;
-    let presentation = read_part(&mut zip, PRESENTATION, MAX_PART_BYTES)
+    let mut zip = open_pptx(bytes).ok_or_else(cant_open)?;
+    let presentation = zip
+        .read(PRESENTATION, MAX_PART_BYTES)
         .map_err(|_| cant_open())?
         .ok_or_else(cant_open)?;
-    let rels = read_part(&mut zip, PRESENTATION_RELS, MAX_PART_BYTES)
+    let rels = zip
+        .read(PRESENTATION_RELS, MAX_PART_BYTES)
         .map_err(|_| cant_open())?
         .ok_or_else(cant_open)?;
     let targets = relationships(&rels, "ppt").map_err(|_| cant_open())?;
@@ -279,15 +237,20 @@ pub fn presentation_text(bytes: &[u8], max_chars: usize) -> Result<String, Strin
         .and_then(|part| target_of(&relationships_of(&mut zip, part), "/theme"))
         .or_else(|| target_of(&targets, "/theme"));
     let theme = theme_part
-        .and_then(|part| read_part(&mut zip, &part, MAX_PART_BYTES).ok().flatten())
+        .and_then(|part| zip.read(&part, MAX_PART_BYTES).ok().flatten())
         .map(|xml| read_theme(&xml))
         .unwrap_or_default();
 
     let mut layouts: HashMap<String, Look> = HashMap::new();
     let mut slide_looks = Vec::new();
     let mut blocks = Vec::new();
+    let mut collected = 0;
     for (index, part) in slides.iter().enumerate() {
-        let Ok(Some(xml)) = read_part(&mut zip, part, MAX_PART_BYTES) else {
+        // Past what fits, the rest is only counted: reading it would just take memory
+        if collected > max_chars {
+            break;
+        }
+        let Ok(Some(xml)) = zip.read(part, MAX_PART_BYTES) else {
             continue;
         };
         let Ok(slide) = text_of(&xml, on_slide) else {
@@ -295,7 +258,7 @@ pub fn presentation_text(bytes: &[u8], max_chars: usize) -> Result<String, Strin
         };
         let rels = relationships_of(&mut zip, part);
         let notes = target_of(&rels, "/notesSlide")
-            .and_then(|notes| read_part(&mut zip, &notes, MAX_PART_BYTES).ok().flatten())
+            .and_then(|notes| zip.read(&notes, MAX_PART_BYTES).ok().flatten())
             .and_then(|xml| text_of(&xml, in_notes).ok())
             .map(|notes| notes.lines)
             .unwrap_or_default();
@@ -337,7 +300,8 @@ pub fn presentation_text(bytes: &[u8], max_chars: usize) -> Result<String, Strin
                 block.push('\n');
             }
         }
-        blocks.push(block);
+        collected += block.len();
+        blocks.push((index, block));
     }
 
     let mut used_layouts: Vec<&Look> = layouts.values().collect();
@@ -353,12 +317,12 @@ pub fn presentation_text(bytes: &[u8], max_chars: usize) -> Result<String, Strin
     if !out.is_empty() {
         out.push('\n');
     }
-    for (index, block) in blocks.iter().enumerate() {
+    for (index, block) in &blocks {
         if out.len() + block.len() > max_chars {
             out.push_str(&format!(
                 "[Cut here: slides {} to {} don't fit]\n",
                 index + 1,
-                blocks.len()
+                slides.len()
             ));
             break;
         }
@@ -371,16 +335,14 @@ pub fn presentation_text(bytes: &[u8], max_chars: usize) -> Result<String, Strin
 /// An attached presentation, as the raw request body so megabytes don't go through JSON
 #[tauri::command]
 pub async fn read_presentation(request: Request<'_>) -> Result<String, String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(t("native.presentation.notReceived"));
-    };
-    if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err(t("native.presentation.tooBig"));
-    }
-    let bytes = bytes.clone();
-    tauri::async_runtime::spawn_blocking(move || presentation_text(&bytes, MAX_ATTACHED_TEXT))
-        .await
-        .map_err(|e| e.to_string())?
+    raw_body_text(
+        &request,
+        MAX_FILE_BYTES,
+        "native.presentation.notReceived",
+        "native.presentation.tooBig",
+        |bytes| presentation_text(bytes, MAX_ATTACHED_TEXT),
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -490,21 +452,43 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn reads_no_further_than_fits_when_a_file_lists_one_slide_thousands_of_times() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        let ids: String = (0..5000)
+            .map(|i| format!(r#"<p:sldId id="{}" r:id="rId2"/>"#, 256 + i))
+            .collect();
+        let parts = [
+            (
+                "ppt/presentation.xml".to_string(),
+                format!(
+                    r#"<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="{rel}"><p:sldIdLst>{ids}</p:sldIdLst></p:presentation>"#
+                ),
+            ),
+            (
+                "ppt/_rels/presentation.xml.rels".to_string(),
+                format!(
+                    r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="{rel}/slide" Target="slides/slide1.xml"/></Relationships>"#
+                ),
+            ),
+            ("ppt/slides/slide1.xml".to_string(), SLIDE_1.to_string()),
+        ];
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, content) in parts {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(content.as_bytes()).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        let text = presentation_text(&bytes, 2000).unwrap();
+        assert!(text.contains("Slide 1 of 5000"));
+        assert!(text.ends_with("to 5000 don't fit]"));
+    }
+
+    #[test]
     fn refuses_what_isnt_a_presentation() {
         assert!(presentation_text(b"not a zip", 1000).is_err());
         assert!(is_presentation("Informe.PPTX"));
         assert!(!is_presentation("informe.ppt"));
-    }
-
-    #[test]
-    fn resolves_relationship_targets() {
-        assert_eq!(
-            resolve("ppt/slides", "../notesSlides/notesSlide1.xml"),
-            "ppt/notesSlides/notesSlide1.xml"
-        );
-        assert_eq!(
-            resolve("ppt", "/ppt/slides/slide2.xml"),
-            "ppt/slides/slide2.xml"
-        );
     }
 }

@@ -17,7 +17,7 @@ import { indexBudget, plannedWorkspaceContext } from "@/features/workspace/works
 import { fixChange } from "@/features/workspace/workspaceChanges";
 import { getProvider } from "@/providers";
 import type { Personalization } from "@/shared/storage/settings";
-import type { Attachment, CommitProposal, Conversation, Message, Model, ProposedChange, ProviderConfig, WorkspaceFolder } from "@/shared/types";
+import type { Attachment, CommitProposal, Conversation, Message, Model, ProposedChange, ProviderConfig, SavedMemory, WorkspaceFolder } from "@/shared/types";
 import { useConversationStorage } from "@/features/conversations/useConversationStorage";
 import { backgroundModel, routeReply } from "@/features/models/modelRouting";
 import type { MemoryAccess } from "./replyOutcome";
@@ -25,7 +25,7 @@ import { useReplyStream } from "./useReplyStream";
 import type { WorkspaceSnapshot } from "@/features/workspace/useWorkspaces";
 import { useStableCallback } from "@/shared/hooks/useStableCallback";
 import { useSummarizer } from "./useSummarizer";
-import { restoredVersion } from "@/features/attachments/sheetVersions";
+import { restoredVersion } from "@/features/attachments/fileVersions";
 import { audioIdsOf } from "@/features/transcription/audioFiles";
 import { forgetAudio } from "@/features/transcription/transcriptionStorage";
 
@@ -93,6 +93,8 @@ export type SendOptions = {
   newConversation?: boolean;
   // A new conversation of the Código space, inside this project
   projectId?: string;
+  // A new conversation of the Chat space, inside this sidebar folder (started from the folder's home)
+  folderId?: string;
   // A new conversation started for a task: its skill goes with every message (Conversation.taskSkill)
   taskSkill?: string;
   // Instead of the selected one, when the send also changes it (a project's task starts with the project's model):
@@ -180,6 +182,7 @@ export function useChat(settings: ChatSettings) {
     conversations,
     setConversations,
     reply.streamingId,
+    activeId,
     settings.onWorkspacesReleased,
     settings.onConversationSaved,
   );
@@ -444,6 +447,8 @@ export function useChat(settings: ChatSettings) {
           ...(skillNames.length > 0 && { skills: skillNames }),
           ...(workspace && { workspace }),
           ...(projectId && { projectId }),
+          // A private conversation is never saved, so it has no place in a folder
+          ...(options.folderId && !isPrivate && { folderId: options.folderId }),
           ...(taskSkill && { taskSkill }),
           ...(modelChoice && { modelChoice }),
         },
@@ -593,8 +598,23 @@ export function useChat(settings: ChatSettings) {
     );
   }
 
+  // A memory the reply only proposed, after the user saved it (saved) or discarded it (null)
+  function resolveMemory(conversationId: string, index: number, fact: string, saved: SavedMemory | null) {
+    updateMessages(conversationId, (messages) =>
+      messages.map((m, i) => {
+        if (i !== index || !m.memoriesProposed) return m;
+        const proposed = m.memoriesProposed.filter((f) => f !== fact);
+        return {
+          ...m,
+          memoriesProposed: proposed.length > 0 ? proposed : undefined,
+          ...(saved && { memoriesSaved: [...(m.memoriesSaved ?? []), saved] }),
+        };
+      }),
+    );
+  }
+
   // "Seguir desde esta" on an earlier version of an attached spreadsheet
-  function restoreSheetVersion(fileId: string) {
+  function restoreFileVersion(fileId: string) {
     if (!active || isBusy) return;
     const restored = restoredVersion(active.messages, fileId);
     if (!restored) return;
@@ -665,7 +685,8 @@ export function useChat(settings: ChatSettings) {
     deleteMessage,
     updateChange,
     updateCommit,
-    restoreSheetVersion,
+    resolveMemory,
+    restoreFileVersion,
     fixWorkspaceChange,
     branchFrom,
     summarize,

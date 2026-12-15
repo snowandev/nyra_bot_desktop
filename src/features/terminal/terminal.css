@@ -911,6 +911,16 @@
   color: var(--accent);
 }
 
+.pending-commands-list p {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.pending-commands-list li.by-hand {
+  color: var(--text-muted);
+}
+
 .pending-commands-list ul {
   display: flex;
   flex-direction: column;

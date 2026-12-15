@@ -2,7 +2,7 @@ import type { Attachment } from "@/shared/types";
 import type { ConversationImages } from "@/features/markdown/conversationImages";
 import { imageNamed } from "@/features/markdown/conversationImages";
 import { i18n } from "@/shared/i18n/i18n";
-import type { PresentationSpec, Slide, SlideBlock, TextRun } from "./presentations";
+import { textOf, type PresentationSpec, type Slide, type SlideBlock, type TextRun } from "./presentations";
 import { bodyLines, bodySize, colorsOf, isVisual, readable } from "./slideLayout";
 
 // The slide, 16:9, in inches as pptxgenjs measures it
@@ -110,7 +110,7 @@ async function addSlide(pptx: Pptx, spec: PresentationSpec, slide: Slide, images
       valign: slide.layout === "cover" ? "bottom" : "middle",
       fit: "shrink",
     });
-    const below = [slide.subtitle, ...slide.blocks.flatMap((b) => (b.kind === "paragraph" ? [b.runs.map((r) => r.text).join("")] : []))].filter(Boolean);
+    const below = [slide.subtitle, ...slide.blocks.flatMap((b) => (b.kind === "paragraph" ? [textOf(b.runs)] : []))].filter(Boolean);
     if (below.length > 0) {
       page.addText(below.join("\n"), {
         x: MARGIN + 0.4,

@@ -1,5 +1,6 @@
 import { i18n } from "@/shared/i18n/i18n";
-import type { Attachment, Message, SheetVersion } from "@/shared/types";
+import type { Attachment, Message, FileVersion, SlideChanges } from "@/shared/types";
+import { sheetsSummary } from "@/features/workspace/cellGrid";
 import { CELL_RULES, type ParsedChange } from "@/features/workspace/fileChanges";
 import { editAttachedWorkbook, type WorkbookEditError } from "./spreadsheetStorage";
 
@@ -21,7 +22,9 @@ export const SHEET_ATTACHMENTS_PROMPT = [
     "code fence.",
 ].join("\n");
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+// A file's name as the model writes it back: spaces around it and capitals don't make it another file
+export const nameKey = (name: string) => name.trim().toLowerCase();
+const sameName = (a: string, b: string) => nameKey(a) === nameKey(b);
 
 export const lineageOf = (attachment: Attachment) => attachment.version?.lineage ?? attachment.id;
 export const versionNumberOf = (attachment: Attachment) => attachment.version?.number ?? 1;
@@ -64,7 +67,7 @@ export function restoredVersion(messages: Message[], fileId: string) {
   const number = Math.max(...versionedOf(messages).filter((a) => lineageOf(a) === lineage).map(versionNumberOf)) + 1;
   const id = crypto.randomUUID();
   const attachment: Attachment = { ...source, id, version: { lineage, number } };
-  const version: SheetVersion = {
+  const version: FileVersion = {
     id,
     file: source.name,
     number,
@@ -104,7 +107,7 @@ function editErrorText(error: unknown, file: string) {
 // with why, so the reply says it.
 export async function makeSheetVersions(messages: Message[], parsed: ParsedChange[]) {
   const attachments: Attachment[] = [];
-  const versions: SheetVersion[] = [];
+  const versions: FileVersion[] = [];
   for (const change of parsed) {
     const file = change.file ?? "";
     const cells = change.cells ?? [];
@@ -137,3 +140,24 @@ export async function makeSheetVersions(messages: Message[], parsed: ParsedChang
   }
   return { attachments, versions };
 }
+
+// "2, 5 y 7" in the interface's language
+const listOf = (numbers: number[]) =>
+  new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(numbers.map(String));
+
+// What a presentation's version changed
+export function slideChangesSummary(changes: SlideChanges) {
+  const parts = [];
+  if (changes.added > 0) parts.push(i18n.t("attachments.versions.slides.added", { count: changes.added }));
+  for (const kind of ["edited", "deleted", "moved"] as const) {
+    const numbers = changes[kind];
+    if (numbers.length > 0) {
+      parts.push(i18n.t(`attachments.versions.slides.${kind}`, { count: numbers.length, slides: listOf(numbers) }));
+    }
+  }
+  return parts;
+}
+
+// What a version changed, as the cards and the attachments panel say it
+export const versionSummary = (version: FileVersion) =>
+  (version.slides ? slideChangesSummary(version.slides) : sheetsSummary(version.cells)).join(", ");

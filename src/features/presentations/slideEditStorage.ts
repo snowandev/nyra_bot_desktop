@@ -1,11 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { TextRun } from "./presentations";
 
-// The bytes go as the raw request body and the suggested name in a header, like a PDF; false when the user closes
-// the save dialog
-export const savePresentation = (filename: string, pptx: Uint8Array) =>
-  invoke<boolean>("save_presentation", pptx, { headers: { "x-filename": filename } });
-
 export type NewSlide = {
   kind: "cover" | "section" | "content";
   title: string;

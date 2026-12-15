@@ -2,6 +2,21 @@
 
 Lo que cambia en cada versión de Nyra Bot. Las mismas notas en inglés están en [CHANGELOG.md](CHANGELOG.md).
 
+## 0.9.9 · 2026-12-15
+
+### Novedades
+- Cada carpeta tiene su propio inicio. Desde ahí empiezas conversaciones que se quedan en la carpeta, ves las que ya tiene ordenadas por fecha con su última frase, buscas por título y abres los archivos que adjuntaste en ellas.
+- Elige un color para cada carpeta, uno de los seis de Nyra u otro con el selector. Se ve en la barra lateral, en su inicio y en sus conversaciones.
+
+### Mejoras
+- Si Nyra quiere recordar algo después de leer contenido de fuera de la conversación, como una página web o un archivo, ahora te pregunta antes de guardarlo.
+- Al aprobar varios comandos a la vez, solo se aprueban los que leen sin cambiar nada, y solo los que viste en la lista. Los demás se aprueban desde su tarjeta.
+- El aviso de datos sensibles encuentra más contraseñas y claves, también las que están en comentarios o dentro de una dirección web.
+- Nyra usa menos memoria después de abrir muchas conversaciones, y el inicio de una carpeta carga más rápido.
+
+### Arreglos
+- Una presentación o una hoja de cálculo preparada para engañar ya no puede llenar la memoria al abrirla.
+
 ## 0.9.8 · 2026-12-02
 
 ### Novedades

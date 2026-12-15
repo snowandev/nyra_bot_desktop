@@ -1,16 +1,16 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { createListeners } from "@/shared/lib/listeners";
 
 // Unsent text by place (a conversation, the welcome screen, a project's home), for as long as Nyra is open: going
 // to the other space or to another conversation and back finds it again. Never written to disk. Kept outside React
 // so another part of the screen can add to it (a file of the project panel into the message).
 const drafts = new Map<string, string>();
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 // The places with text, as one string: it only changes when a place gains or loses its text, not on every key
 let placesSnapshot = "";
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return listeners.subscribe(listener);
 }
 
 function write(place: string, text: string) {
@@ -18,7 +18,7 @@ function write(place: string, text: string) {
   else drafts.delete(place);
   const places = [...drafts.keys()].filter((key) => drafts.get(key)?.trim()).sort().join("\n");
   placesSnapshot = places;
-  listeners.forEach((listener) => listener());
+  listeners.notify();
 }
 
 export function useDraft(place: string) {

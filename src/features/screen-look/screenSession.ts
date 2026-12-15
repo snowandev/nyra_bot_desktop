@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { decisionStore } from "@/shared/lib/decisions";
 import { onScreenMarks } from "./screenStorage";
+import { createListeners } from "@/shared/lib/listeners";
 
 // What the chat shows of the user's screen, by conversation: Nyra asking to look at it or to use the mouse and keyboard,
 // how many marks are on it, a guide going on, and Nyra acting. Allowed once, Nyra looks again in that conversation
@@ -8,7 +9,7 @@ import { onScreenMarks } from "./screenStorage";
 
 // step: which one, from 1; task: what the user has to do now; waiting: Nyra is watching for it, rather than working
 // out the next one
-export type Guide = { step: number; task: string; waiting: boolean };
+type Guide = { step: number; task: string; waiting: boolean };
 type ScreenState = { asking: "look" | "act" | null; marks: number; guide: Guide | null; acting: boolean };
 
 // The user's word on a step: they did it (and the change wasn't seen), or the guide ends
@@ -22,7 +23,7 @@ const ended = new Set<string>();
 // Tasks the user stopped from the strip: the next action doesn't happen
 const stopped = new Set<string>();
 const allowed = new Set<string>();
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 // The conversation whose marks are on the screen: there is one marks window for all of them
 let marked: string | null = null;
 let listening = false;
@@ -31,7 +32,7 @@ function update(conversationId: string, change: Partial<ScreenState>) {
   const next: ScreenState = { asking: null, marks: 0, guide: null, acting: false, ...states.get(conversationId), ...change };
   if (!next.asking && next.marks === 0 && !next.guide && !next.acting) states.delete(conversationId);
   else states.set(conversationId, next);
-  listeners.forEach((listener) => listener());
+  listeners.notify();
 }
 
 export const isAllowed = (conversationId: string) => allowed.has(conversationId);
@@ -96,8 +97,7 @@ const subscribe = (listener: () => void) => {
       listening = false;
     });
   }
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return listeners.subscribe(listener);
 };
 
 export function useScreenState(conversationId: string) {

@@ -3,11 +3,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isGeneratedDocument } from "@/features/documents/documents";
 import type { FileState } from "@/features/chat/reply/summary";
-import type { Attachment, SheetVersion } from "@/shared/types";
+import type { Attachment, FileVersion } from "@/shared/types";
 import { FileRow } from "./FileRow";
 import { FilesGroup } from "./FilesGroup";
-import { isVersioned, lineageOf } from "./sheetVersions";
-import { SheetVersionsGroup } from "./SheetVersionsGroup";
+import { isVersioned, lineageOf } from "./fileVersions";
+import { FileVersionsGroup } from "./FileVersionsGroup";
 
 type Props = {
   attachments: Attachment[];
@@ -21,11 +21,11 @@ type Props = {
   origins: Map<string, number>;
   onShowMessage: (index: number) => void;
   // Versions Nyra made of attached spreadsheets and presentations, shown together with the attachment
-  sheetVersions: SheetVersion[];
-  onViewSheetVersion: (id: string) => void;
-  onSaveSheetVersion: (id: string) => void;
+  fileVersions: FileVersion[];
+  onViewFileVersion: (id: string) => void;
+  onSaveFileVersion: (id: string) => void;
   // Undefined while a reply is being written
-  onRestoreSheetVersion?: (fileId: string) => void;
+  onRestoreFileVersion?: (fileId: string) => void;
   onClose: () => void;
 };
 
@@ -36,7 +36,7 @@ const FILTERS: Filter[] = ["all", "uploaded", "generated"];
 
 export function AttachmentsPanel(props: Props) {
   const { attachments, states, pendingReferenceIds, onReference, openId, onOpen, origins, onShowMessage, onClose } = props;
-  const { sheetVersions, onViewSheetVersion, onSaveSheetVersion, onRestoreSheetVersion } = props;
+  const { fileVersions, onViewFileVersion, onSaveFileVersion, onRestoreFileVersion } = props;
   const { t } = useTranslation();
   // A spreadsheet or presentation with versions is one entry, under its first file
   const lineages = new Map<string, Attachment[]>();
@@ -55,14 +55,14 @@ export function AttachmentsPanel(props: Props) {
     const files = versionsOf(a);
     if (files.length > 1) {
       return files[0] === a ? (
-        <SheetVersionsGroup
+        <FileVersionsGroup
           key={a.id}
           files={files}
-          versions={sheetVersions}
+          versions={fileVersions}
           onOpen={onOpen}
-          onView={onViewSheetVersion}
-          onSave={onSaveSheetVersion}
-          onRestore={onRestoreSheetVersion}
+          onView={onViewFileVersion}
+          onSave={onSaveFileVersion}
+          onRestore={onRestoreFileVersion}
         />
       ) : null;
     }

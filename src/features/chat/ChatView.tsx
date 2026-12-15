@@ -1,4 +1,4 @@
-import { Activity, AudioLines, FolderOpen, Lock, ShieldCheck, X } from "lucide-react";
+import { Activity, AudioLines, Folder, FolderOpen, Lock, ShieldCheck, X } from "lucide-react";
 import { Fragment, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
@@ -26,7 +26,7 @@ import { fileStatesOf, planSummary, SUMMARY_TRIGGER } from "@/features/chat/repl
 import { cloudDestinations } from "@/features/sensitive-data/sensitiveData";
 import type { SearchStepProgress } from "@/features/web/webSearchAgent";
 import type { WorkspaceStep } from "@/features/workspace/workspaceTools";
-import type { Attachment, CommitProposal, Conversation, Model, ProposedChange, WorkspaceFolder } from "@/shared/types";
+import type { Attachment, CommitProposal, Conversation, Model, ProposedChange, SavedMemory, WorkspaceFolder } from "@/shared/types";
 import { AttachmentsPanel } from "@/features/attachments/AttachmentsPanel";
 import { BrowserStrip } from "@/features/browser/BrowserStrip";
 import { ScreenStrip } from "@/features/screen-look/ScreenStrip";
@@ -43,6 +43,8 @@ import { MessageItem } from "./MessageItem";
 import { MessageUndoNotice } from "./MessageUndoNotice";
 import { PendingChangesNotice } from "@/features/workspace/PendingChangesNotice";
 import { CommandReminder } from "@/features/terminal/CommandReminder";
+import type { FolderColor } from "@/features/conversations/folderStorage";
+import { folderColorProps } from "@/features/conversations/folderColor";
 import { PendingCommands } from "@/features/terminal/PendingCommands";
 import { ReasoningSummary } from "./ReasoningSummary";
 import { ShareCard } from "@/features/share/ShareCard";
@@ -60,8 +62,8 @@ const ChangeReviewPanel = retryingLazy(() =>
   import("@/features/workspace/ChangeReviewPanel").then((m) => m.ChangeReviewPanel),
 );
 const CellsReviewPanel = retryingLazy(() => import("@/features/workspace/CellsReviewPanel").then((m) => m.CellsReviewPanel));
-const SheetVersionPanel = retryingLazy(() =>
-  import("@/features/attachments/SheetVersionPanel").then((m) => m.SheetVersionPanel),
+const FileVersionPanel = retryingLazy(() =>
+  import("@/features/attachments/FileVersionPanel").then((m) => m.FileVersionPanel),
 );
 
 // Opening a result of the search across all conversations: start the in-chat search at that message
@@ -96,8 +98,9 @@ type Props = {
   // Keeps what the user decided about a change a reply proposed
   onUpdateChange: (conversationId: string, index: number, change: ProposedChange) => void;
   onUpdateCommit: (conversationId: string, index: number, proposal: CommitProposal) => void;
+  onResolveMemory: (conversationId: string, index: number, fact: string, saved: SavedMemory | null) => void;
   // "Seguir desde esta" on an earlier version of an attached spreadsheet
-  onRestoreSheetVersion: (fileId: string) => void;
+  onRestoreFileVersion: (fileId: string) => void;
   onFixChange: (change: ProposedChange, signal: AbortSignal) => Promise<ProposedChange>;
   onBranch: (index: number) => void;
   onStop: () => void;
@@ -136,6 +139,8 @@ type Props = {
   aboveComposer?: ReactNode;
   // The skill of the task the conversation was started for, shown in the header until it is removed
   taskSkill?: { name: string; label: string; onRemove: () => void };
+  // The sidebar folder it is in: its name above the title leads to the folder's home
+  folder?: { name: string; color: FolderColor | null; onOpen: () => void };
   // Something waiting for the user, chosen elsewhere (the project panel): a change to review or a command to run
   pendingRequest?: PendingRequest | null;
   // Whether a review takes the side of the chat, so the space around can make room for it
@@ -173,7 +178,8 @@ export function ChatView(props: Props) {
     onDeleteConversation,
     onUpdateChange,
     onUpdateCommit,
-    onRestoreSheetVersion,
+    onResolveMemory,
+    onRestoreFileVersion,
     onFixChange,
     onBranch,
     onStop,
@@ -199,6 +205,7 @@ export function ChatView(props: Props) {
     modelPreference,
     aboveComposer,
     taskSkill,
+    folder,
     pendingRequest,
     onReviewChange,
     onPendingHandled,
@@ -372,10 +379,13 @@ export function ChatView(props: Props) {
     closeFilesPanel: () => setIsFilesPanelOpen(false),
     onReviewChange,
   });
-  const { changes, sheetVersions, changeAction, viewSheetVersion, saveSheetVersion, openVersionId } = reviews;
+  const { changes, fileVersions, changeAction, viewFileVersion, saveFileVersion, openVersionId } = reviews;
   const { applyAllChanges, discardAllChanges, changeStatus, closeVersion, closeReview } = reviews;
   const updateCommit = useStableCallback((index: number, proposal: CommitProposal) =>
     onUpdateCommit(conversation.id, index, proposal),
+  );
+  const resolveMemory = useStableCallback((index: number, fact: string, saved: SavedMemory | null) =>
+    onResolveMemory(conversation.id, index, fact, saved),
   );
   // Proposals of earlier replies still waiting (the latest one shows its own cards); hiding the notice lasts until a
   // new one arrives
@@ -517,10 +527,21 @@ export function ChatView(props: Props) {
   // The documents in replies show the conversation's images they name, also in a shared image of the reply
   return (
     <ConversationImagesContext value={images}>
-    <main className={`main chat-main ${changes.open || sheetVersions.open ? "reviewing" : ""}`} ref={mainRef}>
+    <main className={`main chat-main ${changes.open || fileVersions.open ? "reviewing" : ""}`} ref={mainRef}>
       <div className="chat-pane">
         <header className="chat-header">
           <div className="chat-header-title">
+            {folder && (
+              <button
+                type="button"
+                {...folderColorProps(folder.color, "chat-folder-pill")}
+                title={t("conversations.folder.openHome", { name: folder.name })}
+                onClick={folder.onOpen}
+              >
+                <Folder size={13} strokeWidth={2.2} aria-hidden="true" />
+                <span>{folder.name}</span>
+              </button>
+            )}
             <h1>{conversation.title}</h1>
             {conversation.isIsolated ? (
               <span className="private-badge" title={t("chat.isolated.description")}>
@@ -659,6 +680,7 @@ export function ChatView(props: Props) {
                     onDeleteConversation={deleteConversation}
                     onChangeAction={changeAction}
                     onUpdateCommit={m.commitProposal ? updateCommit : undefined}
+                    onResolveMemory={m.memoriesProposed ? resolveMemory : undefined}
                     commitRoot={m.commitProposal ? conversation.workspace?.path : undefined}
                     onApplyAllChanges={applyAllChanges}
                     onDiscardAllChanges={discardAllChanges}
@@ -670,14 +692,14 @@ export function ChatView(props: Props) {
                     onSelectVersion={isLast && !isBusy ? selectReplyVersion : undefined}
                     sentTo={sentTo[i]}
                     chosenSkill={m.role === "assistant" ? conversation.messages[i - 1]?.skill : undefined}
-                    conversationId={m.browser ? conversation.id : undefined}
+                    conversationId={m.browser || m.memoriesProposed ? conversation.id : undefined}
                     onOpenSkill={openSkill}
                     onOpenMemories={openMemories}
                     onOpenWorkspaceFile={openWorkspaceFile}
                     onShowWorkspaceFile={showWorkspaceFile}
-                    onViewSheetVersion={viewSheetVersion}
-                    onSaveSheetVersion={saveSheetVersion}
-                    openSheetVersionId={m.sheetVersions ? openVersionId : undefined}
+                    onViewFileVersion={viewFileVersion}
+                    onSaveFileVersion={saveFileVersion}
+                    openFileVersionId={m.sheetVersions ? openVersionId : undefined}
                   />
                 </Fragment>
               );
@@ -704,9 +726,9 @@ export function ChatView(props: Props) {
               </div>
             )}
 
-            {sheetVersions.error && (
-              <ErrorNotice title={sheetVersions.error}>
-                <button type="button" className="link-button" onClick={sheetVersions.clearError}>
+            {fileVersions.error && (
+              <ErrorNotice title={fileVersions.error}>
+                <button type="button" className="link-button" onClick={fileVersions.clearError}>
                   {t("chat.view.close")}
                 </button>
               </ErrorNotice>
@@ -841,10 +863,10 @@ export function ChatView(props: Props) {
               />
             )
           )}
-          {sheetVersions.open && !changes.open && (
-            <SheetVersionPanel
-              {...sheetVersions.open}
-              onSave={() => openVersionId && saveSheetVersion(openVersionId)}
+          {fileVersions.open && !changes.open && (
+            <FileVersionPanel
+              {...fileVersions.open}
+              onSave={() => openVersionId && saveFileVersion(openVersionId)}
               onClose={closeVersion}
             />
           )}
@@ -870,10 +892,10 @@ export function ChatView(props: Props) {
           onOpen={openViewer}
           origins={fileOrigins}
           onShowMessage={showFileMessage}
-          sheetVersions={sheetVersions.versions}
-          onViewSheetVersion={viewSheetVersion}
-          onSaveSheetVersion={saveSheetVersion}
-          onRestoreSheetVersion={isBusy ? undefined : onRestoreSheetVersion}
+          fileVersions={fileVersions.versions}
+          onViewFileVersion={viewFileVersion}
+          onSaveFileVersion={saveFileVersion}
+          onRestoreFileVersion={isBusy ? undefined : onRestoreFileVersion}
           onClose={() => setIsFilesPanelOpen(false)}
         />
       )}

@@ -20,7 +20,7 @@ export type UpdateStep =
   | { kind: "updated" };
 
 // What "Buscar ahora" in Settings found
-export type CheckResult = "checking" | "latest" | "available" | "failed";
+type CheckResult = "checking" | "latest" | "available" | "failed";
 
 // Windows installers close the app to install, so there is no "when I quit" there: it installs on restarting
 export const canInstallOnQuit = platformName !== "windows";

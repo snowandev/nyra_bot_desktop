@@ -5,17 +5,17 @@ import { cellChanges, fileExtension, orderedBySheet } from "@/features/workspace
 import { CellsReview } from "@/features/workspace/CellsReview";
 import { cellKey } from "@/features/workspace/workspaceChanges";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
-import { versionNumberOf } from "./sheetVersions";
-import type { OpenSheetVersion } from "./useSheetVersions";
+import { versionNumberOf } from "./fileVersions";
+import type { OpenFileVersion } from "./useFileVersions";
 
-type Props = OpenSheetVersion & {
+type Props = OpenFileVersion & {
   onSave: () => void;
   onClose: () => void;
 };
 
 // A version of an attached spreadsheet next to the one it came from. Nothing is written to disk, so instead of
 // "Aplicar" it offers to save it.
-export function SheetVersionPanel({ version, file, base, onSave, onClose }: Props) {
+export function FileVersionPanel({ version, file, base, onSave, onClose }: Props) {
   const { t } = useTranslation();
   const [readError, setReadError] = useState<string | null>(null);
   useEscapeKey(onClose);

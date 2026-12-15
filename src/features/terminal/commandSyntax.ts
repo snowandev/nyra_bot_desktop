@@ -7,7 +7,7 @@ type CommandToken = { kind: CommandTokenKind; text: string; start: number };
 
 const OPERATORS = ["&&", "||", ">>", "2>&1", "2>", "|", ";", ">", "<", "&"];
 // After these the next word is a program again
-const STARTS_COMMAND = new Set(["&&", "||", "|", ";", "&"]);
+export const STARTS_COMMAND = new Set(["&&", "||", "|", ";", "&"]);
 const WORD_END = /[\s'"|;&<>]/;
 
 export function commandTokens(command: string): CommandToken[] {

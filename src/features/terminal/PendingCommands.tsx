@@ -6,6 +6,7 @@ import { useSkillsContext } from "@/features/skills/skillsContext";
 import { approveCommand } from "./commandControl";
 import { goToCommand } from "./commandVisibility";
 import { runLabel } from "./programs";
+import { isReadOnlyCommand } from "./readOnlyCommands";
 import { runRisk } from "./skillScripts";
 
 type Props = {
@@ -13,20 +14,32 @@ type Props = {
   runs: CommandRun[];
 };
 
+// A command as the list showed it: what gets approved is exactly what the user saw
+type Listed = { id: string; label: string; value: string; readOnly: boolean; risky: boolean };
+
 const valueOf = (run: CommandRun) => run.code?.source ?? run.command;
 
-// Above the composer while several commands wait at once, wherever their cards are: go to the first, or approve them
-// all after seeing the list. One worth a second look (deleting, sudo, downloading and running) is never approved here.
+// Above the composer while several commands wait at once, wherever their cards are: go to the first, or approve
+// together the ones that only read. Programs and anything that may change something are approved from their card.
 export function PendingCommands({ runs }: Props) {
   const { t } = useTranslation();
   const { skills } = useSkillsContext();
-  const [isListing, setIsListing] = useState(false);
-  const risky = new Set(runs.filter((run) => runRisk(run, valueOf(run), skills)).map((run) => run.id));
-  const safe = runs.filter((run) => !risky.has(run.id));
+  // Taken when the list opens, so a command arriving just before the click is never approved unseen
+  const [listed, setListed] = useState<Listed[] | null>(null);
 
-  function approveSafe() {
-    for (const run of safe) approveCommand(run.id, valueOf(run), false);
-    setIsListing(false);
+  const listedNow = (run: CommandRun): Listed => {
+    const value = valueOf(run);
+    const risky = Boolean(runRisk(run, value, skills));
+    return { id: run.id, label: runLabel(run), value, readOnly: !run.code && !risky && isReadOnlyCommand(value), risky };
+  };
+  const anyReadOnly = runs.some((run) => listedNow(run).readOnly);
+  const waiting = new Set(runs.map((run) => run.id));
+  const shown = listed?.filter((item) => waiting.has(item.id)) ?? [];
+  const approvable = shown.filter((item) => item.readOnly);
+
+  function approveListed() {
+    for (const item of approvable) approveCommand(item.id, item.value, false);
+    setListed(null);
   }
 
   return (
@@ -39,31 +52,39 @@ export function PendingCommands({ runs }: Props) {
         <button type="button" className="outline-button small" onClick={() => goToCommand(runs[0].id)}>
           {t("terminal.pending.review")}
         </button>
-        <button
-          type="button"
-          className="primary-button small"
-          aria-expanded={isListing}
-          onClick={() => setIsListing((value) => !value)}
-        >
-          {t("terminal.pending.approveAll")}
-        </button>
+        {anyReadOnly && (
+          <button
+            type="button"
+            className="primary-button small"
+            aria-expanded={listed !== null}
+            onClick={() => setListed(listed ? null : runs.map(listedNow))}
+          >
+            {t("terminal.pending.approveAll")}
+          </button>
+        )}
       </div>
-      {isListing && (
+      {listed && (
         <div className="pending-commands-list">
+          <p>{t("terminal.pending.onlyReading")}</p>
           <ul>
-            {runs.map((run) => (
-              <li key={run.id} className={risky.has(run.id) ? "risky" : undefined}>
-                {risky.has(run.id) && <TriangleAlert size={13} strokeWidth={2.2} aria-hidden="true" />}
-                <code>{runLabel(run)}</code>
-                {risky.has(run.id) && <small>{t("terminal.pending.reviewByHand")}</small>}
+            {shown.map((item) => (
+              <li key={item.id} className={item.readOnly ? undefined : item.risky ? "risky" : "by-hand"}>
+                {item.risky && <TriangleAlert size={13} strokeWidth={2.2} aria-hidden="true" />}
+                <code>{item.label}</code>
+                {!item.readOnly && <small>{t("terminal.pending.fromItsCard")}</small>}
               </li>
             ))}
           </ul>
           <span className="pending-commands-actions">
-            <button type="button" className="primary-button small" disabled={safe.length === 0} onClick={approveSafe}>
-              {t("terminal.pending.approve", { count: safe.length })}
+            <button
+              type="button"
+              className="primary-button small"
+              disabled={approvable.length === 0}
+              onClick={approveListed}
+            >
+              {t("terminal.pending.approve", { count: approvable.length })}
             </button>
-            <button type="button" className="ghost-button small" onClick={() => setIsListing(false)}>
+            <button type="button" className="ghost-button small" onClick={() => setListed(null)}>
               {t("terminal.pending.cancel")}
             </button>
           </span>

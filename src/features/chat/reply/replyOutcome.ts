@@ -1,7 +1,7 @@
 import type { Message, SavedMemory } from "@/shared/types";
 import { i18n } from "@/shared/i18n/i18n";
 import { errorMessage } from "@/shared/lib/errors";
-import { makeSheetVersions } from "@/features/attachments/sheetVersions";
+import { makeSheetVersions } from "@/features/attachments/fileVersions";
 import { takeMemories } from "@/features/memory/memories";
 import { makeSlideVersions } from "@/features/presentations/slideVersions";
 import { takeCommit } from "@/features/projects/commits";
@@ -23,6 +23,8 @@ type Outcome = {
   // null in a private conversation, or with memory off
   memory: MemoryAccess | null;
   conversationId: string;
+  // It read text the user didn't write: what it asks to remember is only proposed
+  readOutside: boolean;
   setReply: (change: (reply: Message) => Message) => void;
   onError: (message: string) => void;
 };
@@ -30,7 +32,7 @@ type Outcome = {
 // What the finished reply asked for besides its text: memories to keep, changes to review, versions of attached
 // spreadsheets and presentations, a commit. Each one that fails says so and leaves the reply as it is. Resolves with the answer's text.
 export async function applyReplyOutcome(outcome: Outcome) {
-  const { answer, history, folder, memory, conversationId, setReply, onError } = outcome;
+  const { answer, history, folder, memory, conversationId, readOutside, setReply, onError } = outcome;
   const remembered = takeMemories(withoutRequestTags(answer), memory?.texts ?? []);
   const { facts } = remembered;
   const { changes: parsed, text: withoutChanges } = takeChanges(remembered.text);
@@ -66,7 +68,10 @@ export async function applyReplyOutcome(outcome: Outcome) {
       onError(i18n.t("reply.changesFailed", { error: errorMessage(e) }));
     }
   }
-  if (memory && facts.length > 0) {
+  if (memory && facts.length > 0 && readOutside) {
+    // A page or a file could have asked for it, and a memory goes with every conversation: the user decides
+    setReply((reply) => ({ ...reply, memoriesProposed: facts }));
+  } else if (memory && facts.length > 0) {
     // Kept with the reply so the chat shows what was saved; a failure doesn't take the reply away
     try {
       const saved = await memory.save(facts, conversationId);

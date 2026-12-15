@@ -13,7 +13,7 @@ vi.mock("./spreadsheetStorage", () => ({
   readSpreadsheet: vi.fn(),
 }));
 
-const { latestVersion, makeSheetVersions, restoredVersion, versionFileName } = await import("./sheetVersions");
+const { latestVersion, makeSheetVersions, restoredVersion, versionFileName } = await import("./fileVersions");
 const { withReferencedFiles } = await import("./attachments");
 
 const original: Attachment = {

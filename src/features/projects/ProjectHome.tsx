@@ -3,11 +3,9 @@ import { useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { SendOptions } from "@/features/chat/reply/useChat";
 import { Composer } from "@/features/chat/Composer";
-import { initRequestOf, messageForNew } from "@/features/chat/reply/commands";
-import { useNewConversationSkills } from "@/features/chat/useNewConversationSkills";
+import { useNewConversationComposer } from "@/features/chat/useNewConversationComposer";
 import { useSkillsContext } from "@/features/skills/skillsContext";
 import { useWorkspacesContext } from "@/features/workspace/workspacesContext";
-import { useDraft } from "@/shared/hooks/useDraft";
 import { errorMessage } from "@/shared/lib/errors";
 import { focusComposer } from "@/shared/lib/whenRendered";
 import { platformName, revealLabel } from "@/shared/lib/platform";
@@ -64,13 +62,23 @@ export function ProjectHome(props: Props) {
   const { onReveal, onRelocate, onRemove, onInitGit, onOpenSkills, pending, onOpenPending } = props;
   const { onOpenSettings, onManageSkills, onOpenFeatureSettings, shortcutsEnabled, isBusy } = props;
   const { t } = useTranslation();
-  const [draft, setDraft] = useDraft(`project:${project.id}`);
   const { skills, defaultCodeSkillNames } = useSkillsContext();
   const installed = skills.map((s) => s.name);
   const enabled = enabledCodeSkills(project.disabledSkills, installed);
   // A new conversation of the project starts with the code defaults on, so Nyra uses them when a message fits
-  const { skillNames, setChosenSkills, isSkillPickerOpen, setIsSkillPickerOpen, invokedSkill } =
-    useNewConversationSkills(projectDefaultSkills(defaultCodeSkillNames, project.disabledSkills, installed));
+  const { skillNames, invokedSkill, composerProps } = useNewConversationComposer({
+    draftKey: `project:${project.id}`,
+    defaultSkills: projectDefaultSkills(defaultCodeSkillNames, project.disabledSkills, installed),
+    onSend,
+    sendOptions: (skill) => ({
+      // A Código skill chosen here is the task of the new conversation
+      taskSkill: codeSkillOf(skill)?.name,
+      workspace: folderOf(project),
+      projectId: project.id,
+    }),
+    canWriteGuide: !status?.missing,
+    isBusy,
+  });
   const invokedTask = codeSkillOf(invokedSkill.skill);
   const workspaces = useWorkspacesContext();
   const home = useHomeDir();
@@ -107,23 +115,6 @@ export function ProjectHome(props: Props) {
     } finally {
       setIsInitializing(false);
     }
-  }
-
-  // A new conversation of the project with this message; writesGuide: sent with /init
-  function start(text: string, attachments: Attachment[], writesGuide: boolean) {
-    onSend(text, attachments, [], {
-      skills: skillNames,
-      skill: invokedSkill.skill ?? undefined,
-      // A Código skill chosen here is the task of the new conversation
-      taskSkill: invokedTask?.name,
-      workspace: folderOf(project),
-      projectId: project.id,
-      // Even if a conversation is still active behind this screen, the message never goes into it
-      newConversation: true,
-      ...(writesGuide && { writesGuide }),
-    });
-    invokedSkill.clear();
-    setDraft("");
   }
 
   return (
@@ -237,24 +228,7 @@ export function ProjectHome(props: Props) {
           )}
 
           <Composer
-            value={draft}
-            onChange={setDraft}
-            onSubmit={(attachments) => {
-              // This already is a new conversation: "/new …" sends what follows, and /new alone has nothing to do
-              const forGuide = initRequestOf(draft.trim());
-              if (forGuide !== null) return start(forGuide || t("commands.init.message"), attachments, true);
-              const text = messageForNew(draft.trim()) ?? draft.trim();
-              if (!text && attachments.length === 0) return setDraft("");
-              start(text, attachments, false);
-            }}
-            // /init: the new conversation writes the project's NYRA.md
-            commands={[
-              {
-                name: "init",
-                run: () => start(t("commands.init.message"), [], true),
-                unavailable: isMissing ? t("commands.init.noFolder") : isBusy ? t("commands.init.busy") : undefined,
-              },
-            ]}
+            {...composerProps}
             models={models}
             selectedModelId={selectedModelId}
             onSelectModel={onSelectModel}
@@ -269,12 +243,7 @@ export function ProjectHome(props: Props) {
             isLocked={isMissing || isBusy}
             onOpenSettings={onOpenSettings}
             dropZoneRef={mainRef}
-            skillNames={skillNames}
-            onChangeSkills={setChosenSkills}
-            isSkillPickerOpen={isSkillPickerOpen}
-            onSkillPickerOpenChange={setIsSkillPickerOpen}
             onManageSkills={onManageSkills}
-            invokedSkill={invokedSkill}
             onOpenFeatureSettings={onOpenFeatureSettings}
             // A missing folder is told above with its actions; the composer's own notice would say it twice
             workspace={isMissing ? undefined : { folder: folderOf(project), isPrivate: false }}

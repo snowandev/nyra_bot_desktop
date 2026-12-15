@@ -9,7 +9,7 @@ import { errorMessage } from "@/shared/lib/errors";
 import { SHORTCUTS, shortcutLabelOf } from "@/shared/lib/shortcuts";
 import { foldForSearch } from "@/shared/lib/search";
 import type { SearchHit } from "./conversationStorage";
-import type { Folder as FolderData } from "./folderStorage";
+import type { Folder as FolderData, FolderColor } from "./folderStorage";
 import { loadCollapsedSections, saveCollapsedSections, type SidebarSection as Section } from "@/shared/storage/settings";
 import type { Conversation } from "@/shared/types";
 import { ConversationRow } from "./ConversationRow";
@@ -39,7 +39,11 @@ type Props = {
   onCreateFolder: (name: string) => Promise<FolderData>;
   onRenameFolder: (id: string, name: string) => Promise<void>;
   onDeleteFolder: (id: string) => Promise<void>;
+  onSetFolderColor: (id: string, color: FolderColor | null) => Promise<void>;
   onMoveConversation: (id: string, folderId: string | null) => void;
+  // A folder's home: open it, and which one is on screen
+  onOpenFolder: (id: string) => void;
+  activeFolderId: string | null;
   storageError: string | null;
 };
 
@@ -50,11 +54,15 @@ const MIN_CONTENT_QUERY = 2;
 
 const folderSection = (id: string): Section => `folder:${id}`;
 
+// Conversations a folder lists in the sidebar; its home has them all
+const FOLDER_ROWS = 5;
+
 // The Chat space's list: drawn again only when what it shows changes (see Sidebar)
 export const SidebarBody = memo(function SidebarBody(props: Props) {
   const { conversations, activeId, onSelect, onNew, onDelete, onSetPinned, onRename, busyId } = props;
   const { onOpenSearchHit, shortcutEnabled, storageError } = props;
   const { folders, onCreateFolder, onRenameFolder, onDeleteFolder, onMoveConversation } = props;
+  const { onOpenFolder, activeFolderId, onSetFolderColor } = props;
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -330,19 +338,31 @@ export const SidebarBody = memo(function SidebarBody(props: Props) {
                 }
                 const section = folderSection(folder.id);
                 const inside = inFolder(folder.id);
+                // The most recent ones; the rest are in its home. The open one stays in view wherever it is.
+                const shown = inside.filter((c, i) => i < FOLDER_ROWS || c.id === activeId);
                 return (
                   <FolderSection
                     key={folder.id}
                     folder={folder}
                     count={inside.length}
+                    more={inside.length - shown.length}
+                    holdsActive={inside.some((c) => c.id === activeId)}
+                    onColor={(color) => {
+                      onSetFolderColor(folder.id, color).catch((e: unknown) => setFolderError(errorMessage(e)));
+                    }}
                     isOpen={isOpen(section)}
                     onToggle={() => setOpen(section, !isOpen(section))}
+                    onOpen={() => {
+                      onOpenFolder(folder.id);
+                      setOpen(section, true);
+                    }}
+                    isCurrent={activeFolderId === folder.id}
                     onRename={() => setEditing({ mode: "rename", folderId: folder.id })}
                     onDelete={() => askToDelete(folder)}
                     isDropTarget={drag.target === folder.id}
                     dropZone={drag.zone(folder.id)}
                   >
-                    {inside.map((c) => row(c))}
+                    {shown.map((c) => row(c))}
                   </FolderSection>
                 );
               })}

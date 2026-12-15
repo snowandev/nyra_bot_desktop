@@ -8,6 +8,7 @@ import { ChatRail } from "@/features/conversations/ChatRail";
 import { Sidebar } from "@/features/conversations/Sidebar";
 import { useSidebarFold } from "@/features/conversations/useSidebarFold";
 import { type NewPrivacy, WelcomeView } from "@/features/chat/WelcomeView";
+import { FolderHome } from "@/features/conversations/FolderHome";
 import { MemoriesContext } from "@/features/memory/memoriesContext";
 import { ModelDownloadsContext } from "@/features/models/modelDownloadsContext";
 import { PreferencesContext } from "@/features/settings/preferencesContext";
@@ -67,6 +68,8 @@ function App() {
   const [searchRequest, setSearchRequest] = useState<ChatSearchRequest | null>(null);
   // The welcome screen's "Privada" toggle, here so the shortcut can turn it on
   const [newPrivacy, setNewPrivacy] = useState<NewPrivacy>("normal");
+  // The sidebar folder whose home is open in place of the new-conversation screen
+  const [folderHomeId, setFolderHomeId] = useState<string | null>(null);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const [generalOption, setGeneralOption] = useState<GeneralOption | undefined>();
   const [personalizationOption, setPersonalizationOption] = useState<PersonalizationOption | undefined>();
@@ -237,6 +240,7 @@ function App() {
 
   // A conversation opens in the space it belongs to, wherever it was chosen from (a search, the quick bar)
   function openConversation(id: string | null, privacy: NewPrivacy = "normal") {
+    setFolderHomeId(null);
     // A new conversation starts normal unless asked to be private
     if (id === null) {
       settings.selectDefaultModel();
@@ -255,7 +259,23 @@ function App() {
     setView("chat");
   }
 
+  // Its home: a new conversation inside it, with the ones it holds below
+  function openFolderHome(id: string) {
+    settings.selectDefaultModel();
+    setNewPrivacy("normal");
+    enterSpace("chat");
+    chat.openConversation(null);
+    setView("chat");
+    setFolderHomeId(id);
+  }
+
   const chatConversations = chat.conversations.filter((c) => !c.projectId);
+  const folderHome = folderHomeId ? folders.folders.find((f) => f.id === folderHomeId) : undefined;
+  // The sidebar folder of the open conversation, if it is in one
+  const activeFolder = chat.active?.folderId ? folders.folders.find((f) => f.id === chat.active?.folderId) : undefined;
+  // The conversation Nyra is answering in, for the notice of a folder's home
+  const streaming = chat.streamingId ? chat.conversations.find((c) => c.id === chat.streamingId) : undefined;
+  const answering = streaming ? { id: streaming.id, title: streaming.title } : null;
   const isConversationShown = !!chat.active && (space === "code") === !!chat.active.projectId;
   // The folder read again when the user comes back to Nyra
   const shownFolder = isConversationShown ? (chat.active?.workspace?.path ?? null) : null;
@@ -369,6 +389,9 @@ function App() {
                   onRenameFolder={folders.rename}
                   onDeleteFolder={deleteFolder}
                   onMoveConversation={chat.setConversationFolder}
+                  onOpenFolder={openFolderHome}
+                  onSetFolderColor={folders.setColor}
+                  activeFolderId={!isConversationShown && folderHome ? folderHome.id : null}
                   shortcutEnabled={!isSettingsOpen}
                   storageError={chat.storageError ?? folders.error}
                   spaceSwitch={spaceSwitch()}
@@ -395,7 +418,8 @@ function App() {
                   onDeleteMessage={chat.deleteMessage}
                   onUpdateChange={chat.updateChange}
                   onUpdateCommit={chat.updateCommit}
-                  onRestoreSheetVersion={chat.restoreSheetVersion}
+                  onResolveMemory={chat.resolveMemory}
+                  onRestoreFileVersion={chat.restoreFileVersion}
                   onFixChange={chat.fixWorkspaceChange}
                   onDeleteConversation={() => chat.activeId && deleteConversation(chat.activeId)}
                   onBranch={chat.branchFrom}
@@ -428,6 +452,11 @@ function App() {
                   error={chat.error}
                   summaryError={chat.summaryError}
                   {...projectChatProps}
+                  folder={activeFolder && {
+                    name: activeFolder.name,
+                    color: activeFolder.color ?? null,
+                    onOpen: () => openFolderHome(activeFolder.id),
+                  }}
                   aboveComposer={noModelsNotice}
                 />
               ) : space === "code" ? (
@@ -442,6 +471,30 @@ function App() {
                   onOpenFeatureSettings={openFeatureSettings}
                   shortcutsEnabled={!isSettingsOpen}
                   isBusy={chat.isStreaming || chat.isSummarizing}
+                />
+              ) : folderHome ? (
+                <FolderHome
+                  key={folderHome.id}
+                  folder={folderHome}
+                  folders={folders.folders}
+                  conversations={chatConversations.filter((c) => c.folderId === folderHome.id && !c.isPrivate)}
+                  onRename={(name) => folders.rename(folderHome.id, name)}
+                  onColor={(color) => folders.setColor(folderHome.id, color)}
+                  onDelete={() => {
+                    void deleteFolder(folderHome.id).then(() => openConversation(null));
+                  }}
+                  models={settings.models}
+                  selectedModelId={shownModelId}
+                  onSelectModel={settings.selectModel}
+                  onSend={chat.send}
+                  onOpenConversation={(id) => openConversation(id)}
+                  onOpenSettings={openProviderSettings}
+                  onManageSkills={openSkillSettings}
+                  onOpenFeatureSettings={openFeatureSettings}
+                  shortcutsEnabled={!isSettingsOpen}
+                  isBusy={chat.isStreaming || chat.isSummarizing}
+                  answering={answering}
+                  aboveComposer={noModelsNotice}
                 />
               ) : (
                 <WelcomeView
